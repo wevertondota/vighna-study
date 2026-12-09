@@ -5627,11 +5627,11 @@ def obter_estatisticas_prazos_revisoes(
                 JOIN disciplina_concurso_inclusao dc
                   ON dc.disciplina_id = d.id AND dc.concurso_id = ? AND dc.incluido = 1 AND COALESCE(dc.pausado, 0) = 0
                 JOIN topico_concurso_importancia tc
-                  ON tc.topico_id = t.id AND tc.concurso_id = ? AND tc.incluido = 1
-                WHERE COALESCE(r.prazo_historico_valido, 0) = 1
+                  ON tc.topico_id = t.id AND tc.concurso_id = ? AND tc.incluido = 1 AND COALESCE(tc.pausado, 0) = 0
+                WHERE r.concurso_id = ? AND COALESCE(r.prazo_historico_valido, 0) = 1
                   AND r.realizada_em BETWEEN ? AND ?
                 """,
-                (concurso_id, concurso_id, de.isoformat(), ate.isoformat()),
+                (concurso_id, concurso_id, concurso_id, de.isoformat(), ate.isoformat()),
             ).fetchone()
         total = int(linha[0] or 0)
         no_prazo = int(linha[1] or 0)
@@ -20350,13 +20350,39 @@ def listar_ranking_topicos(
 
 def listar_revisoes_recentes(
     limite=30,
-    concurso_id=None
+    concurso_id=None,
+    *,
+    data_inicio=None,
+    data_fim_exclusivo=None,
 ):
+    """Amostra recente de revisões de tópicos ativos do próprio perfil.
+
+    Registros legados sem perfil não são atribuídos por inferência.
+    """
     if concurso_id is None:
         concurso_id = (
             obter_concurso_ativo()[0]
         )
 
+    # O intervalo completo é permitido somente com limites explícitos (até 90 dias).
+    if (data_inicio is None) != (data_fim_exclusivo is None):
+        raise ValueError("Informe ambos os limites do intervalo.")
+    intervalo = data_inicio is not None
+    if intervalo:
+        inicio = date.fromisoformat(str(data_inicio))
+        fim = date.fromisoformat(str(data_fim_exclusivo))
+        if not 1 <= (fim - inicio).days <= 90:
+            raise ValueError("Intervalo de revisões deve ter de 1 a 90 dias.")
+    elif limite is None:
+        raise ValueError("Consulta integral exige intervalo explícito.")
+    # Somente fragmentos SQL constantes; todos os dados são parâmetros.
+    condicao = " AND r.data >= ? AND r.data < ?" if intervalo else ""
+    limite_sql = "" if limite is None else " LIMIT ?"
+    parametros = [int(concurso_id)] * 3
+    if intervalo:
+        parametros.extend((inicio.isoformat(), fim.isoformat()))
+    if limite is not None:
+        parametros.append(max(0, int(limite)))
     with conectar() as conexao:
         return conexao.execute(
             """
@@ -20386,17 +20412,53 @@ def listar_revisoes_recentes(
                 ON tc.topico_id = t.id
                 AND tc.concurso_id = ?
                 AND tc.incluido = 1
+                AND COALESCE(tc.pausado, 0) = 0
+            WHERE r.concurso_id = ?
+            """ + condicao + """
             ORDER BY
                 r.data DESC,
                 r.id DESC
-            LIMIT ?
-            """,
-            (
-                concurso_id,
-                concurso_id,
-                int(limite)
-            )
+            """ + limite_sql,
+            parametros
         ).fetchall()
+
+
+
+def resumir_revisoes_independentes_estatisticas(concurso_id, inicio, fim_exclusivo, *, caminho_academico=None, caminho_capitulos=None):
+    # Resumo separado: nunca atribui acertos manuais a tentativas do tópico pai,
+    # nem infere prazo histórico a partir de proxima_sugerida.
+    pid=int(concurso_id)
+    inicio=date.fromisoformat(str(inicio)); fim=date.fromisoformat(str(fim_exclusivo))
+    if not 1 <= (fim-inicio).days <= 90:
+        raise ValueError("Intervalo de revisões deve ter de 1 a 90 dias.")
+    academico=Path(caminho_academico if caminho_academico is not None else CAMINHO_BANCO).resolve()
+    capitulos=Path(caminho_capitulos if caminho_capitulos is not None else academico.parent/'revisoes_capitulos_v1.db').resolve()
+    if not capitulos.is_file():
+        return None
+    with closing(sqlite3.connect(academico.as_uri()+'?mode=ro',uri=True,timeout=10)) as cx:
+        elegiveis={(int(t),int(c)) for t,c in cx.execute("""
+            SELECT t.id,c.id FROM capitulos_topico c
+            JOIN topicos t ON t.id=c.topico_id
+            JOIN disciplina_concurso_inclusao dc ON dc.disciplina_id=t.disciplina_id
+              AND dc.concurso_id=? AND dc.incluido=1 AND COALESCE(dc.pausado,0)=0
+            JOIN topico_concurso_importancia tc ON tc.topico_id=t.id
+              AND tc.concurso_id=? AND tc.incluido=1 AND COALESCE(tc.pausado,0)=0
+            LEFT JOIN capitulo_concurso_config cc ON cc.capitulo_id=c.id AND cc.concurso_id=?
+            WHERE COALESCE(cc.pausado,0)=0
+        """,(pid,pid,pid))}
+    with closing(sqlite3.connect(capitulos.as_uri()+'?mode=ro',uri=True,timeout=10)) as cx:
+        rows=cx.execute("""
+            SELECT u.topico_id,u.capitulo_id,COUNT(*),SUM(r.questoes),SUM(r.acertos)
+            FROM unidades u JOIN revisoes r ON r.perfil_id=u.perfil_id AND r.capitulo_id=u.capitulo_id
+            WHERE u.perfil_id=? AND u.ativo=1 AND r.data>=? AND r.data<?
+            GROUP BY u.topico_id,u.capitulo_id
+        """,(pid,inicio.isoformat(),fim.isoformat())).fetchall()
+    n=q=a=0
+    for tid,cid,nr,qr,ar in rows:
+        if (int(tid),int(cid)) in elegiveis:
+            n+=int(nr); q+=int(qr or 0); a+=int(ar or 0)
+    return {'revisoes':n,'questoes':q,'acertos':a,'percentual':100*a/q if q else None}
+
 
 
 

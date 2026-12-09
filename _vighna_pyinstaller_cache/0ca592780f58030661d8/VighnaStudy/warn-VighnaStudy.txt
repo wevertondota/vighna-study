@@ -15,9 +15,9 @@ IMPORTANT: Do NOT post this list to the issue-tracker. Use it as a basis for
             tracking down the missing module yourself. Thanks!
 
 missing module named 'collections.abc' - imported by traceback (top-level), typing (top-level), inspect (top-level), logging (top-level), importlib.resources.readers (top-level), selectors (top-level), tracemalloc (top-level), sqlite3.dbapi2 (top-level), PySide6.QtCore (top-level), PySide6.QtGui (top-level), PySide6.QtWidgets (top-level), PySide6.QtDataVisualization (top-level), fila_candidata (top-level), fila_observacao (top-level), statistics_core.service (top-level), statistics_core.repository (top-level), pypdf._configuration (top-level), pypdf._page (top-level), pypdf._font (top-level), pypdf.generic._base (top-level), pypdf._protocols (top-level), pypdf.generic._data_structures (top-level), pypdf.generic._fit (top-level), pypdf.xmp (top-level), http.client (top-level), pypdf.generic._files (conditional), pypdf._writer (top-level), pypdf._doc_common (top-level), pypdf._page_labels (conditional), pypdf._reader (top-level), pypdf.generic._color (top-level), pypdf.generic._rectangle (top-level), pypdf._text_extraction (top-level), pypdf._text_extraction._layout_mode._fixed_width_page (top-level), pypdf._text_extraction._layout_mode._text_state_manager (top-level), ui.merito.contrato_historico_merito (top-level), ui.merito.motor_merito_global_v2 (top-level)
-missing module named pwd - imported by posixpath (delayed, conditional, optional), shutil (delayed, optional), tarfile (optional), pathlib._local (optional), subprocess (delayed, conditional, optional), netrc (delayed, optional), getpass (delayed, optional)
+missing module named pwd - imported by shutil (delayed, optional), tarfile (optional), pathlib._local (optional), subprocess (delayed, conditional, optional), posixpath (delayed, conditional, optional), netrc (delayed, optional), getpass (delayed, optional)
 missing module named grp - imported by shutil (delayed, optional), tarfile (optional), pathlib._local (optional), subprocess (delayed, conditional, optional)
-missing module named posix - imported by posixpath (optional), shutil (conditional), importlib._bootstrap_external (conditional), os (conditional, optional)
+missing module named posix - imported by shutil (conditional), importlib._bootstrap_external (conditional), os (conditional, optional), posixpath (optional)
 missing module named resource - imported by posix (top-level)
 missing module named _frozen_importlib_external - imported by importlib._bootstrap (delayed), importlib (optional), importlib.abc (optional)
 excluded module named _frozen_importlib - imported by importlib (optional), importlib.abc (optional)
@@ -45,4 +45,4 @@ missing module named 'cryptography.exceptions' - imported by pypdf._crypt_provid
 missing module named cryptography - imported by pypdf._crypt_providers._cryptography (top-level)
 excluded module named PySide6.QtOpenGL - imported by qtpy.QtGui (conditional, optional), PySide6.QtDataVisualization (top-level)
 excluded module named PySide6.QtOpenGLWidgets - imported by qtpy.QtWidgets (conditional, optional)
-excluded module named PySide6.QtMultimedia - imported by ui.musica_ambiente_b42 (optional), C:\SistemaEstudos\_vighna_update_staging\20261125_163331_c1b7fa48\source\main.py (optional)
+excluded module named PySide6.QtMultimedia - imported by ui.musica_ambiente_b42 (optional), C:\SistemaEstudos\_vighna_update_staging\20261208_202714_3c60f297\source\main.py (optional)

@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import sqlite3
+import json
+import os
+from pathlib import Path
 
-from PySide6.QtCore import Qt, QDate, QTimer, QRectF
+from PySide6.QtCore import Qt, QDate, QTimer, QRectF, QEvent
 from PySide6.QtGui import (
     QColor, QPainter, QPen, QPainterPath, QFont, QFontMetrics,
     QLinearGradient, QIcon, QPixmap,
@@ -60,6 +63,8 @@ def _situacao_revisao(valor, hoje):
 def _visivel_por_situacao(linha, condicao, hoje, em_andamento=None):
     if condicao == 'andamento':
         return int(linha.topico_id) in (em_andamento or {})
+    if getattr(linha, 'agenda_suspensa', False) and condicao in ('atrasada', 'hoje', 'proximos', 'sem_data'):
+        return False
     situacao = _situacao_revisao(linha.proxima_revisao, hoje)
     if condicao == 'atrasada':
         return situacao == 'atrasada'
@@ -80,8 +85,8 @@ def _ordenar_linhas(linhas, modo, hoje=None):
         resultado.sort(key=lambda x: _chave_prioridade(x, referencia))
     elif modo == 'prazo':
         resultado.sort(key=lambda x: (
-            _prazo_data(x.proxima_revisao) is None,
-            _prazo_data(x.proxima_revisao) or date.max,
+            x.agenda_suspensa or _prazo_data(x.proxima_revisao) is None,
+            (None if x.agenda_suspensa else _prazo_data(x.proxima_revisao)) or date.max,
             x.topico.casefold(),
         ))
     elif modo == 'desempenho':
@@ -104,6 +109,8 @@ def _chave_prioridade(linha, hoje):
     grupo = {'atrasada': 0, 'hoje': 1, 'proximos': 2,
              'sem_data': 3, 'futura': 4}[situacao]
     data_prazo = _prazo_data(linha.proxima_revisao)
+    if linha.agenda_suspensa:
+        grupo, data_prazo = 5, None
     taxa = ((100.0 * linha.acertos / linha.tentativas)
             if linha.tentativas else 101.0)
     # Em prazos vencidos, a data mais antiga precede. Dentro do mesmo
@@ -119,6 +126,8 @@ def _resumo_prazos(linhas, hoje, em_andamento=None):
     for linha in linhas:
         if int(linha.topico_id) in ativos:
             contagens['andamento'] += 1
+        if getattr(linha, 'agenda_suspensa', False):
+            continue
         situacao = _situacao_revisao(linha.proxima_revisao, hoje)
         if situacao in contagens:
             contagens[situacao] += 1
@@ -257,6 +266,166 @@ class CartaoFiltroGrade(QPushButton):
         p.end()
 
 
+def _grade_acao_geometria(largura, altura):
+    """Retorna x/y/largura/altura das duas ações, em pixels lógicos."""
+    largura, altura = max(0, int(largura)), max(0, int(altura))
+    margem = min(3, largura // 4)
+    intervalo = min(5, max(0, largura - 2 * margem - 2))
+    w = min(52, max(0, (largura - 2 * margem - intervalo) // 2))
+    h = min(30, max(0, altura - 4))
+    x = (largura - (2 * w + intervalo)) // 2
+    y = (altura - h) // 2
+    return (x, y, w, h), (x + w + intervalo, y, w, h)
+
+
+def _grade_acao_diagnostico_pasta():
+    return Path(os.environ.get('LOCALAPPDATA') or str(Path.home())) / 'VighnaStudy' / 'GradeR7R2'
+
+
+class BotaoAcaoGradeR7R2(QPushButton):
+    """Pintura local e sinais nativos; dimensões decididas somente pela célula."""
+
+    def __init__(self, texto, principal=False, parent=None):
+        super().__init__(texto, parent)
+        self._principal = principal
+        self.setObjectName('gradeR7R2Abrir' if principal else 'gradeR7R2Notas')
+        # Sem min-width/min-height ou padding no QSS. O desenho não usa QSS.
+        self.setStyleSheet('QPushButton {background:transparent; border:0;}')
+        self.setAutoFillBackground(False)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAutoDefault(False)
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if not self.isEnabled():
+            fundo, borda, texto = '#102838', '#354b58', '#78909e'
+        elif self._principal:
+            fundo = ('#083D55' if self.isDown() else
+                     '#0879A0' if self.underMouse() else '#0A4D6B')
+            borda, texto = '#2AC5E8', '#F2FAFF'
+        else:
+            fundo = ('#0A1E2D' if self.isDown() else
+                     '#174059' if self.underMouse() else '#0C2436')
+            borda = '#4CA8D0' if self.underMouse() else '#35586F'
+            texto = '#D6E8F0'
+        if self.hasFocus() and self.isEnabled():
+            borda = '#A4E8FA'
+        p.setPen(QPen(QColor(borda), 1.0))
+        p.setBrush(QColor(fundo))
+        p.drawRoundedRect(r, 5.5, 5.5)
+        fonte = QFont(self.font())
+        fonte.setPixelSize(12)
+        fonte.setBold(self._principal)
+        p.setFont(fonte)
+        p.setPen(QColor(texto))
+        p.drawText(r, Qt.AlignCenter, self.text())
+        p.end()
+        celula = self.parentWidget()
+        if isinstance(celula, GradeActionCell):
+            celula.registrar_pintura(self)
+
+
+class GradeActionCell(QWidget):
+    """Célula sem layout intermediário: controla a geometria de dois QPushButtons."""
+
+    def __init__(self, diagnostico=False, parent=None):
+        super().__init__(parent)
+        self.setObjectName('gradeAcoesR7R2')
+        self.setStyleSheet('QWidget#gradeAcoesR7R2 {background:transparent; border:0;}')
+        self.setAutoFillBackground(False)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self._diagnostico = bool(diagnostico)
+        self._pinturas = {}
+        self._ajustando = False
+        self._timer_ajuste = QTimer(self)
+        self._timer_ajuste.setSingleShot(True)
+        self._timer_ajuste.timeout.connect(self.reposicionar)
+        self.abrir = BotaoAcaoGradeR7R2('Abrir', principal=True, parent=self)
+        self.notas = BotaoAcaoGradeR7R2('Notas', parent=self)
+        for botao in (self.abrir, self.notas):
+            botao.installEventFilter(self)
+        QWidget.setTabOrder(self.abrir, self.notas)
+
+    def eventFilter(self, objeto, evento):
+        # O Qt pode repolir os filhos após setCellWidget ou troca de estilo.
+        if not self._ajustando and evento.type() in (QEvent.StyleChange, QEvent.Polish, QEvent.Show, QEvent.Resize):
+            if objeto in (self.abrir, self.notas):
+                self._timer_ajuste.start(0)
+        return super().eventFilter(objeto, evento)
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        if hasattr(self, 'notas'):
+            self.reposicionar()
+
+    def showEvent(self, evento):
+        super().showEvent(evento)
+        self.reposicionar()
+        self._timer_ajuste.start(0)
+
+    def reposicionar(self):
+        if self._ajustando:
+            return
+        self._ajustando = True
+        try:
+            self.setAutoFillBackground(False)
+            self.setAttribute(Qt.WA_StyledBackground, False)
+            alvos = _grade_acao_geometria(self.width(), self.height())
+            for botao, alvo in zip((self.abrir, self.notas), alvos):
+                botao.ensurePolished()
+                # Neutraliza limites herdados após o polish, sem depender do sizeHint.
+                if botao.minimumWidth() or botao.minimumHeight():
+                    botao.setMinimumSize(0, 0)
+                if botao.maximumWidth() != 16777215 or botao.maximumHeight() != 16777215:
+                    botao.setMaximumSize(16777215, 16777215)
+                if botao.geometry().getRect() != alvo:
+                    botao.setGeometry(*alvo)
+        finally:
+            self._ajustando = False
+
+    def registrar_pintura(self, botao):
+        # Opt-in: registra somente geometria, nunca tópico, nota ou perfil.
+        if not self._diagnostico or not self.isVisible():
+            return
+        try:
+            idx = 0 if botao is self.abrir else 1
+            alvo = _grade_acao_geometria(self.width(), self.height())[idx]
+            real = botao.geometry().getRect()
+            chave = (self.width(), self.height(), real, alvo)
+            if self._pinturas.get(idx) == chave:
+                return
+            self._pinturas[idx] = chave
+            fonte = QFont(botao.font())
+            fonte.setPixelSize(12)
+            fonte.setBold(botao._principal)
+            metricas = QFontMetrics(fonte)
+            largura_texto = metricas.horizontalAdvance(botao.text())
+            altura_texto = metricas.height()
+            dados = {'botao': botao.text(), 'celula': [self.width(), self.height()],
+                     'geometria': list(real), 'esperada': list(alvo),
+                     'area_pintada': [max(0, botao.width()-2), max(0, botao.height()-2)],
+                     'texto_px': [largura_texto, altura_texto],
+                     'geometria_ok': real == alvo,
+                     'texto_cabe': largura_texto <= botao.width()-2 and altura_texto <= botao.height()-2,
+                     'dpr': botao.devicePixelRatioF()}
+            with (_grade_acao_diagnostico_pasta() / 'RESULTADOS_GRADE_R7R2.jsonl').open('a', encoding='utf-8') as f:
+                f.write(json.dumps(dados, ensure_ascii=False) + '\n')
+        except (OSError, RuntimeError):
+            # O diagnóstico opcional jamais impede o uso da grade.
+            pass
+
+
 class DelegadoTopicoGrade(QStyledItemDelegate):
     """Mostra um marcador de ciclo ativo sem adicionar widgets por linha."""
 
@@ -307,7 +476,7 @@ class PaginaGradeEstudos(QWidget):
     COLS = ['Tópico', 'Questões', 'Acertos / %', 'Rev.',
             'Última', 'Próxima revisão', 'Anotação', 'Ação']
     COLS_GLOBAIS = ['Disciplina', *COLS]
-    COLS_RESUMO = ['Disciplina', 'Tópicos', 'Em andamento', 'Atrasadas',
+    COLS_RESUMO = ['Disciplina', 'Unidades', 'Em andamento', 'Atrasadas',
                    'Hoje', '7 dias', 'Sem data', 'Ação']
 
     def __init__(self, janela, voltar, abrir_topico, parent=None,
@@ -676,6 +845,10 @@ class PaginaGradeEstudos(QWidget):
             dados[int(disciplina_id)] = registros
             for linha in registros:
                 por_topico[int(linha.topico_id)] = (int(disciplina_id), nome)
+        dados = self.repo.integrar_capitulos(self._concurso_id, dados)
+        for disciplina_id, nome in self._disciplinas:
+            for linha in dados.get(int(disciplina_id), []):
+                por_topico[int(linha.topico_id)] = (int(disciplina_id), nome)
         self._topicos_por_disciplina = dados
         self._disciplina_por_topico = por_topico
         # Mesmo motor de continuidade usado pelo estudo: ciclos ativos do perfil.
@@ -799,7 +972,7 @@ class PaginaGradeEstudos(QWidget):
         self._linhas = _ordenar_linhas(dados, self.ordenacao.currentData(), hoje)
         # Dados auxiliares usados somente na apresentação. Falhas de tendência
         # não devem bloquear a consulta de tópicos da Grade.
-        ids_topicos = [linha.topico_id for linha in self._linhas]
+        ids_topicos = [linha.topico_id for linha in self._linhas if linha.topico_id > 0]
         self._origens_agenda = {}
         for inicio in range(0, len(ids_topicos), 400):
             self._origens_agenda.update(self.repo.edicoes_agenda(
@@ -816,6 +989,10 @@ class PaginaGradeEstudos(QWidget):
         self._configurar_colunas()
         self.tabela.setRowCount(len(self._linhas))
         deslocamento = 1 if global_mode else 0
+        try:
+            diagnostico_acoes = (_grade_acao_diagnostico_pasta() / 'ATIVAR.flag').is_file()
+        except OSError:
+            diagnostico_acoes = False
         for row_idx, linha in enumerate(self._linhas):
             percentual = (f'{100 * linha.acertos / linha.tentativas:.1f}%'
                           if linha.tentativas else '—')
@@ -828,6 +1005,10 @@ class PaginaGradeEstudos(QWidget):
                 f'{linha.acertos}/{linha.tentativas} · {percentual}{tendencia}',
                 str(linha.revisoes), _mostrar_data(linha.ultima_revisao),
             ]
+            if linha.capitulo_id is not None:
+                textos[1] = f'{linha.tentativas} manual' if linha.tentativas else '—'
+                textos[2] = (f'{linha.acertos}/{linha.tentativas} · {percentual}'
+                             if linha.tentativas else '—')
             if global_mode:
                 textos.insert(0, self._disciplina_por_topico[int(linha.topico_id)][1])
             for col, txt in enumerate(textos):
@@ -866,6 +1047,13 @@ class PaginaGradeEstudos(QWidget):
                     'QPushButton:hover,QPushButton:focus {border-color:#f5dcb0;}')
             data_btn.setAccessibleName('Próxima revisão de ' + linha.topico +
                 ': ' + estado + (', editada manualmente' if manual_atual else ''))
+            if linha.agenda_suspensa:
+                data_btn.setText('Por capítulos')
+                data_btn.setAccessibleName('Agenda do tópico suspensa: capítulos independentes')
+                data_btn.setEnabled(False)
+                data_btn.setStyleSheet('')
+            elif linha.capitulo_id is not None:
+                data_btn.setAccessibleName('Editar data independente de ' + linha.topico)
             self.tabela.setCellWidget(row_idx, 5 + deslocamento, data_btn)
 
             anotacao_btn = QPushButton('Ver nota' if linha.nota.strip() else '+ Anotar')
@@ -873,27 +1061,29 @@ class PaginaGradeEstudos(QWidget):
             anotacao_btn.setCursor(Qt.PointingHandCursor)
             anotacao_btn.setAccessibleName('Editar anotação do tópico ' + linha.topico)
             anotacao_btn.clicked.connect(lambda _=False, r=linha: self._editar_nota(r))
+            if linha.capitulo_id is not None:
+                anotacao_btn.setText('—')
+                anotacao_btn.setEnabled(False)
+                anotacao_btn.setAccessibleName('Anotação própria indisponível na Grade; use Abrir para os registros manuais')
             self.tabela.setCellWidget(row_idx, 6 + deslocamento, anotacao_btn)
 
-            abrir_btn = QPushButton('Abrir')
-            abrir_btn.setObjectName('gradeAbrirDiscreto')
+            coluna_acoes = GradeActionCell(diagnostico=diagnostico_acoes)
+            abrir_btn = coluna_acoes.abrir
             abrir_btn.setCursor(Qt.PointingHandCursor)
             abrir_btn.setAccessibleName('Abrir tópico ' + linha.topico)
             abrir_btn.clicked.connect(lambda _=False, r=linha: self._abrir(r))
-            # Grade: caderno por tópico ao lado do acesso Abrir, sem nova coluna.
-            coluna_acoes = QWidget()
-            linha_acoes_m1 = QHBoxLayout(coluna_acoes)
-            linha_acoes_m1.setContentsMargins(2, 1, 2, 1)
-            linha_acoes_m1.setSpacing(3)
-            abrir_btn.setFixedWidth(54)
-            botao_nota = QPushButton("Notas")
-            botao_nota.setObjectName("gradeVighnaNotesRowButton")
-            botao_nota.setFixedWidth(50)
+            botao_nota = coluna_acoes.notas
+            botao_nota.setCursor(Qt.PointingHandCursor)
+            botao_nota.setAccessibleName('Notas do tópico ' + linha.topico)
             botao_nota.setToolTip("Descobertas vinculadas a " + linha.topico)
             botao_nota.clicked.connect(lambda _=False, r=linha: self._abrir_caderno(r))
-            linha_acoes_m1.addWidget(abrir_btn)
-            linha_acoes_m1.addWidget(botao_nota)
+            if linha.capitulo_id is not None:
+                abrir_btn.setAccessibleName('Abrir revisões de ' + linha.topico)
+                botao_nota.setEnabled(False)
+                botao_nota.setToolTip('As notas da Grade pertencem a tópicos. Use Abrir para consultar observações do capítulo.')
             self.tabela.setCellWidget(row_idx, 7 + deslocamento, coluna_acoes)
+            coluna_acoes.reposicionar()
+            coluna_acoes._timer_ajuste.start(0)
             self.tabela.setRowHeight(row_idx, 41)
         self._filtrar()
         if selecionado is not None:
@@ -982,7 +1172,7 @@ class PaginaGradeEstudos(QWidget):
             alcance = ('todas as disciplinas do perfil' if global_mode else
                        self._nome_disciplina_atual())
             botao.setAccessibleName(f'{rotulo}: {alcance}' +
-                (f', {contagem} tópicos' if contagem is not None else
+                (f', {contagem} unidades' if contagem is not None else
                  ', resumo por disciplina'))
         if resumo:
             n = visiveis
@@ -1009,6 +1199,9 @@ class PaginaGradeEstudos(QWidget):
             self._abrir(linha)
 
     def _editar_nota(self, linha):
+        if linha.capitulo_id is not None:
+            self._abrir(linha)
+            return
         texto, ok = QInputDialog.getMultiLineText(
             self, f'Anotação — {linha.topico}',
             f'Até {NOTA_MAX} caracteres. Anotação vinculada ao perfil e tópico:',
@@ -1027,6 +1220,12 @@ class PaginaGradeEstudos(QWidget):
             QMessageBox.warning(self, 'Anotação não salva', str(exc))
 
     def _editar_data(self, linha):
+        if linha.agenda_suspensa:
+            return
+        if linha.capitulo_id is not None:
+            # Reutiliza a janela oficial, incluindo a ação Próxima data.
+            self._abrir(linha)
+            return
         dlg = QDialog(self)
         dlg.setWindowTitle(f'Próxima revisão — {linha.topico}')
         lay = QVBoxLayout(dlg)
@@ -1070,6 +1269,11 @@ class PaginaGradeEstudos(QWidget):
             if 0 <= indice < len(self._linhas):
                 linha = self._linhas[indice]
         contexto = {"perfil_id": self._concurso_id}
+        if linha is not None and linha.capitulo_id is not None:
+            # Não encaminhar o ID negativo para o caderno de tópicos.
+            QMessageBox.information(self, "VighnaNotes",
+                                    "Use Abrir para consultar as observações do capítulo.")
+            return
         if linha is not None:
             topico_id = int(linha.topico_id)
             contexto.update({
@@ -1088,7 +1292,21 @@ class PaginaGradeEstudos(QWidget):
         self._posicoes[self._chave_scroll()] = self.tabela.verticalScrollBar().value()
         try:
             # Reaproveita exatamente a Central Integrada (botão Abrir de Disciplinas).
-            self.abrir_topico(linha.topico_id, linha.topico)
+            if linha.capitulo_id is not None:
+                from banco import obter_concurso_ativo
+                if int(obter_concurso_ativo()[0]) != self._concurso_id:
+                    raise ValueError('O perfil mudou. Atualize a Grade antes de abrir.')
+                did, nome = self._disciplina_por_topico[int(linha.topico_id)]
+                # A ação não usa uma unidade removida, pausada ou desativada
+                # depois da última atualização da tabela.
+                atuais = self.repo.integrar_capitulos(self._concurso_id, {
+                    did: self.repo.topicos(nome, self._concurso_id)})
+                if not any(r.capitulo_id == linha.capitulo_id and r.pai_id == linha.pai_id
+                           for r in atuais.get(did, [])):
+                    raise ValueError('Capítulo não está mais elegível. Atualize a Grade.')
+                self.janela.abrir_revisoes_capitulo_independente(linha.capitulo_id)
+            else:
+                self.abrir_topico(linha.topico_id, linha.topico)
         except Exception as exc:
             QMessageBox.warning(self, 'Abrir tópico',
                                 f'Não foi possível abrir o tópico:\n{exc}')

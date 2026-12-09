@@ -9329,18 +9329,27 @@ class JanelaImportarPDFQuestoes(QDialog):
             660
         )
 
-        layout = QVBoxLayout(
-            self
-        )
-        layout.setContentsMargins(
-            18,
-            15,
-            18,
-            15
-        )
-        layout.setSpacing(
-            9
-        )
+        # VighnaImport M1: somente VPQ; rodapé fixo e conteúdo adaptável.
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 15, 18, 15)
+        layout.setSpacing(9)
+        layout_rodape = layout
+        if self.vpq_detectado:
+            self.setObjectName("importM1Dialog")
+            layout.setContentsMargins(14, 8, 14, 8)
+            layout.setSpacing(6)
+            area_importacao = QScrollArea(self)
+            area_importacao.setObjectName("importM1Scroll")
+            area_importacao.setWidgetResizable(True)
+            area_importacao.setFrameShape(QFrame.NoFrame)
+            corpo_importacao = QWidget()
+            corpo_importacao.setObjectName("importM1Body")
+            layout = QVBoxLayout(corpo_importacao)
+            layout.setContentsMargins(0, 0, 3, 0)
+            layout.setSpacing(6)
+            area_importacao.setWidget(corpo_importacao)
+            layout_rodape.addWidget(area_importacao, 1)
+            self._import_m1_estilo()
 
         # Cabeçalho.
         cabecalho = QHBoxLayout()
@@ -9419,10 +9428,19 @@ class JanelaImportarPDFQuestoes(QDialog):
             self.ver_texto_extraido
         )
 
-        cabecalho.addLayout(
-            titulos
-        )
-        cabecalho.addStretch()
+        if self.vpq_detectado:
+            titulo.setObjectName("importM1Title")
+            subtitulo.setObjectName("importM1Subtitle")
+            simbolo = QLabel()
+            simbolo.setObjectName("importM1Symbol")
+            simbolo.setFixedSize(38, 38)
+            simbolo.setAlignment(Qt.AlignCenter)
+            simbolo.setPixmap(self._import_m1_icone("file", "accent").pixmap(22, 22))
+            cabecalho.addWidget(simbolo, 0, Qt.AlignVCenter)
+            ver_texto.setIcon(self._import_m1_icone("file", "accent"))
+        cabecalho.addLayout(titulos, 1 if self.vpq_detectado else 0)
+        if not self.vpq_detectado:
+            cabecalho.addStretch()
         cabecalho.addWidget(
             ver_texto,
             0,
@@ -9511,26 +9529,59 @@ class JanelaImportarPDFQuestoes(QDialog):
             "pdfImportMeta"
         )
 
-        resumo_layout.addWidget(
-            arquivo
-        )
-        resumo_layout.addStretch()
-        resumo_layout.addWidget(
-            paginas
-        )
-        resumo_layout.addWidget(
-            detectadas
-        )
-        resumo_layout.addWidget(
-            chaves
-        )
-        resumo_layout.addWidget(
-            self.pdf_resumo_validacao
-        )
-
-        layout.addWidget(
-            resumo
-        )
+        resumo_layout.addWidget(arquivo, 1 if self.vpq_detectado else 0)
+        if self.vpq_detectado:
+            # Integra a identificação ao cabeçalho; os dados técnicos seguem no tooltip.
+            subtitulo.setTextFormat(Qt.PlainText)
+            subtitulo.setText(self.nome_origem + "  ·  " + paginas.text())
+            subtitulo.setToolTip(self.nome_origem + "\n" + paginas.text())
+            for oculto in (paginas, detectadas, chaves, self.pdf_resumo_validacao):
+                oculto.setParent(resumo)
+                oculto.hide()
+            layout.addWidget(resumo)
+            resumo.hide()
+            faixa = QFrame()
+            faixa.setObjectName("importM1MetricsBar")
+            metricas = QHBoxLayout(faixa)
+            metricas.setContentsMargins(4, 4, 4, 4)
+            metricas.setSpacing(0)
+            self._import_m1_metricas = {}
+            for pos, (chave, rotulo, valor, tom, dica) in enumerate((
+                ("questoes", "Detectadas", analise["quantidade"], "normal", "Total de questões reconhecidas no arquivo."),
+                ("gabaritos", "Com gabarito", analise["com_gabarito"], "normal", "Questões com gabarito identificado."),
+                ("sem", "Sem gabarito", analise["sem_gabarito"], "warning", "Questões sem gabarito identificado."),
+                ("prontas", "Prontas", 0, "ok", "Estado das linhas da tabela; não confirma a exatidão da classificação acadêmica."),
+                ("atencao", "Atenção", 0, "warning", "Linhas com pendências; não inclui o aviso independente de classificação do cabeçalho."),
+                ("duplicadas", "Duplicadas", 0, "warning", "Questões sinalizadas como duplicadas."),
+            )):
+                card = QFrame()
+                card.setObjectName("importM1Metric")
+                card.setProperty("separator", pos != 0)
+                card.setToolTip(dica)
+                ml = QVBoxLayout(card)
+                ml.setContentsMargins(6, 0, 6, 0)
+                ml.setSpacing(0)
+                numero = QLabel(str(valor))
+                numero.setObjectName("importM1MetricValue")
+                numero.setProperty("tone", tom if valor else "neutral")
+                numero.setAlignment(Qt.AlignCenter)
+                legenda = QLabel(rotulo)
+                legenda.setObjectName("importM1MetricLabel")
+                legenda.setAlignment(Qt.AlignCenter)
+                ml.addWidget(numero)
+                ml.addWidget(legenda)
+                metricas.addWidget(card, 1)
+                self._import_m1_metricas[chave] = numero
+            layout.addWidget(faixa)
+            paineis = QHBoxLayout()
+            paineis.setSpacing(10)
+        else:
+            resumo_layout.addStretch()
+            resumo_layout.addWidget(paginas)
+            resumo_layout.addWidget(detectadas)
+            resumo_layout.addWidget(chaves)
+            resumo_layout.addWidget(self.pdf_resumo_validacao)
+            layout.addWidget(resumo)
 
         if self.vpq_detectado:
             vpq_status = QFrame()
@@ -9770,22 +9821,106 @@ class JanelaImportarPDFQuestoes(QDialog):
                 True
             )
 
-            vpq_layout.addLayout(
-                vpq_linha
-            )
-            vpq_layout.addWidget(
-                vpq_meta
-            )
-            vpq_layout.addWidget(
-                vpq_vinculo
-            )
-            vpq_layout.addWidget(
-                vpq_detalhes
-            )
+            # Auditoria estrutural e destino acadêmico são estados independentes.
+            vpq_status.setObjectName("importM1Validation")
+            tom_vpq = "error" if self.vpq_bloqueia_importacao else ("warning" if problemas else "ok")
+            vpq_status.setProperty("tone", tom_vpq)
+            vpq_layout.setContentsMargins(12, 10, 12, 9)
+            vpq_layout.setSpacing(5)
+            vpq_badge.setObjectName("importM2ProtocolTitle")
+            vpq_badge.setText("VPQ 1.1")
+            vpq_resultado.setObjectName("importM1ValidationResult")
+            vpq_resultado.setProperty("tone", tom_vpq)
+            vpq_resultado.setWordWrap(True)
+            selo = QLabel()
+            selo.setObjectName("importM2Seal")
+            selo.setFixedSize(40, 40)
+            selo.setAlignment(Qt.AlignCenter)
+            selo.setPixmap(self._import_m1_icone("shield", "green" if tom_vpq == "ok" else ("red" if tom_vpq == "error" else "gold")).pixmap(27, 27))
+            vpq_linha.insertWidget(0, selo)
+            vpq_layout.addLayout(vpq_linha)
+            auditoria = QHBoxLayout()
+            auditoria.setSpacing(4)
+            for rotulo, valor in (
+                ("Declaradas", declaradas if declaradas is not None else "—"),
+                ("Encontradas", encontradas),
+                ("Gabaritos ind.", f"{self.analise.get('vpq_gabaritos_individuais_count', 0)}/{encontradas}"),
+                ("Explicações", f"{self.analise.get('vpq_explicacoes_count', 0)}/{encontradas}"),
+            ):
+                bloco = QVBoxLayout()
+                bloco.setSpacing(1)
+                quantidade = QLabel(str(valor))
+                quantidade.setObjectName("importM2AuditValue")
+                quantidade.setProperty("tone", tom_vpq)
+                quantidade.setAlignment(Qt.AlignCenter)
+                legenda = QLabel(rotulo)
+                legenda.setObjectName("importM1MetricLabel")
+                legenda.setAlignment(Qt.AlignCenter)
+                bloco.addWidget(quantidade)
+                bloco.addWidget(legenda)
+                auditoria.addLayout(bloco, 1)
+            separador = QFrame()
+            separador.setObjectName("importM2AuditLine")
+            separador.setFixedHeight(1)
+            vpq_layout.addWidget(separador)
+            vpq_layout.addLayout(auditoria)
+            separador2 = QFrame()
+            separador2.setObjectName("importM2AuditLine")
+            separador2.setFixedHeight(1)
+            vpq_layout.addWidget(separador2)
+            legenda_conteudo = QLabel("CONTEÚDO RECONHECIDO NO ARQUIVO")
+            legenda_conteudo.setObjectName("importM1MetricLabel")
+            vpq_layout.addWidget(legenda_conteudo)
+            vpq_meta.setObjectName("importM2Recognized")
+            vpq_meta.setTextFormat(Qt.PlainText)
+            vpq_meta.setText(f"{disciplina_exibicao} · {topico_meta}\n{capitulo_meta}" if not self.importacao_ctb else f"{disciplina_exibicao}\n{capitulo_meta}")
+            vpq_layout.addWidget(vpq_meta)
+            geral = QLabel(f"Gabarito geral: {self.analise.get('vpq_gabaritos_gerais_count', 0)}/{encontradas}")
+            geral.setObjectName("importM1Info")
+            vpq_layout.addWidget(geral)
+            vpq_detalhes.setObjectName("importM1Info")
+            vpq_detalhes.setTextFormat(Qt.PlainText)
+            vpq_layout.addWidget(vpq_detalhes)
+            vpq_layout.addStretch(1)
+            vpq_status.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            paineis.addWidget(vpq_status, 44)
 
-            layout.addWidget(
-                vpq_status
-            )
+            vinculo = QFrame()
+            vinculo.setObjectName("importM1Link")
+            # Contexto explícito de um tópico aberto pode prevalecer sobre o reconhecimento.
+            contexto_divergente = bool(self.contexto_topico_importacao and (
+                self.vpq_topico_id is None or self.topico_id_inicial_importacao != self.vpq_topico_id))
+            if contexto_divergente:
+                vinculo_estado = "warning"
+                vinculo_texto += (" O destino inicial foi herdado do tópico aberto; "
+                                  "confira se corresponde ao conteúdo reconhecido.")
+            vinculo.setProperty("tone", vinculo_estado)
+            vl = QHBoxLayout(vinculo)
+            vl.setContentsMargins(8, 4, 8, 4)
+            vl.setSpacing(7)
+            sinal = QLabel()
+            sinal.setPixmap(self._import_m1_icone("check" if vinculo_estado == "ok" else "alert",
+                                                  "green" if vinculo_estado == "ok" else "gold").pixmap(18, 18))
+            vl.addWidget(sinal, 0, Qt.AlignTop)
+            vpq_vinculo.setObjectName("importM1LinkText")
+            vpq_vinculo.setProperty("tone", vinculo_estado)
+            vpq_vinculo.setTextFormat(Qt.PlainText)
+            vpq_vinculo.setText(("Cabeçalho localizado. Confira o destino." if vinculo_estado == "ok"
+                                 else "Conferência necessária · Confirme a classificação.")
+                                + ("\nDestino herdado do tópico aberto." if contexto_divergente else ""))
+            vpq_vinculo.setToolTip(vinculo_texto)
+            vl.addWidget(vpq_vinculo, 1)
+            # Texto completo acessível também por teclado, não só por tooltip.
+            detalhes_vinculo = QPushButton("Detalhes")
+            detalhes_vinculo.setObjectName("importM2QuietButton")
+            detalhes_vinculo.setCheckable(True)
+            vl.addWidget(detalhes_vinculo, 0, Qt.AlignTop)
+            vinculo_completo = QLabel(vinculo_texto)
+            vinculo_completo.setTextFormat(Qt.PlainText)
+            vinculo_completo.setWordWrap(True)
+            vinculo_completo.setObjectName("importM1Info")
+            vinculo_completo.hide()
+            detalhes_vinculo.toggled.connect(vinculo_completo.setVisible)
 
         # Configurações padrão.
         defaults = QFrame()
@@ -9809,7 +9944,30 @@ class JanelaImportarPDFQuestoes(QDialog):
             5
         )
 
-        self.pdf_topico_padrao = QComboBox()
+        classe_combo = QComboBox
+        if self.vpq_detectado:
+            cor_seta = self._import_m2_pal["accent"]
+            class ImportM3Combo(QComboBox):
+                def paintEvent(self, event):
+                    super().paintEvent(event)
+                    painter = QPainter(self)
+                    painter.setRenderHint(QPainter.Antialiasing)
+                    cor = QColor(cor_seta)
+                    if not self.isEnabled():
+                        cor.setAlpha(100)
+                    pen = QPen(cor, 1.6)
+                    pen.setCapStyle(Qt.RoundCap)
+                    pen.setJoinStyle(Qt.RoundJoin)
+                    painter.setPen(pen)
+                    x = self.width() - 13
+                    y = self.height() / 2.0 - 2
+                    path = QPainterPath(QPointF(x - 4, y))
+                    path.lineTo(QPointF(x, y + 4))
+                    path.lineTo(QPointF(x + 4, y))
+                    painter.drawPath(path)
+                    painter.end()
+            classe_combo = ImportM3Combo
+        self.pdf_topico_padrao = classe_combo()
         self.pdf_topico_padrao.setMinimumHeight(
             32
         )
@@ -9840,7 +9998,7 @@ class JanelaImportarPDFQuestoes(QDialog):
                     indice_vpq
                 )
 
-        self.pdf_capitulo_padrao = QComboBox()
+        self.pdf_capitulo_padrao = classe_combo()
         self.pdf_capitulo_padrao.setMinimumHeight(32)
         self.pdf_capitulo_padrao.addItem(
             "Detectar automaticamente / conferir por questão",
@@ -9880,7 +10038,7 @@ class JanelaImportarPDFQuestoes(QDialog):
             32
         )
 
-        self.pdf_dificuldade = QComboBox()
+        self.pdf_dificuldade = classe_combo()
         self.pdf_dificuldade.addItems([
             "Não informada",
             "Fácil",
@@ -9933,59 +10091,108 @@ class JanelaImportarPDFQuestoes(QDialog):
             32
         )
 
-        if self.importacao_ctb:
-            defaults_layout.addWidget(
-                QLabel("Capítulo padrão"),
-                0,
-                0,
-                1,
-                2
-            )
+        if self.vpq_detectado:
+            defaults.setObjectName("importM1Defaults")
+            defaults_layout.setContentsMargins(12, 9, 12, 9)
+            defaults_layout.setHorizontalSpacing(7)
+            defaults_layout.setVerticalSpacing(3)
+            secao = QLabel("Destino das questões")
+            secao.setObjectName("importM1SectionTitle")
+            linha_destino = QHBoxLayout()
+            pasta = QLabel()
+            pasta.setPixmap(self._import_m1_icone("folder", "accent").pixmap(19, 19))
+            linha_destino.addWidget(pasta)
+            linha_destino.addWidget(secao, 1)
+            ajuda_botao = QPushButton("Como funciona a classificação?")
+            ajuda_botao.setObjectName("importM2QuietButton")
+            ajuda_botao.setCheckable(True)
+            linha_destino.addWidget(ajuda_botao)
+            defaults_layout.addLayout(linha_destino, 0, 0, 1, 6)
+            defaults_layout.addWidget(vinculo, 1, 0, 1, 6)
+            defaults_layout.addWidget(vinculo_completo, 2, 0, 1, 6)
+            def campo(rotulo, widget, linha, coluna, largura):
+                label = QLabel(rotulo)
+                label.setObjectName("importM1FieldLabel")
+                label.setBuddy(widget)
+                defaults_layout.addWidget(label, linha, coluna, 1, largura)
+                defaults_layout.addWidget(widget, linha + 1, coluna, 1, largura)
+                widget.setFixedHeight(32)
+                widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+                if isinstance(widget, QComboBox):
+                    widget.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                    widget.setMinimumContentsLength(8)
+            if self.importacao_ctb:
+                campo("Capítulo padrão", self.pdf_topico_padrao, 3, 0, 6)
+                self.pdf_capitulo_padrao.setVisible(False)
+                linha_extra = 5
+            else:
+                campo("Título padrão", self.pdf_topico_padrao, 3, 0, 6)
+                campo("Capítulo padrão", self.pdf_capitulo_padrao, 5, 0, 6)
+                linha_extra = 7
+            campo("Fonte", self.pdf_fonte, linha_extra, 0, 3)
+            campo("Banca", self.pdf_banca, linha_extra, 3, 1)
+            campo("Ano", self.pdf_ano, linha_extra, 4, 1)
+            campo("Dificuldade", self.pdf_dificuldade, linha_extra, 5, 1)
+            for coluna in range(6):
+                defaults_layout.setColumnStretch(coluna, 1)
+            linha_ajuda = linha_extra + 2
+            defaults_layout.setRowStretch(linha_ajuda + 2, 1)
         else:
-            defaults_layout.addWidget(
-                QLabel("Título padrão"),
-                0,
-                0
-            )
-            defaults_layout.addWidget(
-                QLabel("Capítulo padrão"),
-                0,
-                1
-            )
+            if self.importacao_ctb:
+                defaults_layout.addWidget(
+                    QLabel("Capítulo padrão"),
+                    0,
+                    0,
+                    1,
+                    2
+                )
+            else:
+                defaults_layout.addWidget(
+                    QLabel("Título padrão"),
+                    0,
+                    0
+                )
+                defaults_layout.addWidget(
+                    QLabel("Capítulo padrão"),
+                    0,
+                    1
+                )
 
-        defaults_layout.addWidget(QLabel("Banca"), 0, 2)
-        defaults_layout.addWidget(QLabel("Ano"), 0, 3)
-        defaults_layout.addWidget(QLabel("Dificuldade"), 0, 4)
+            defaults_layout.addWidget(QLabel("Banca"), 0, 2)
+            defaults_layout.addWidget(QLabel("Ano"), 0, 3)
+            defaults_layout.addWidget(QLabel("Dificuldade"), 0, 4)
 
-        if self.importacao_ctb:
-            defaults_layout.addWidget(
-                self.pdf_topico_padrao,
-                1,
-                0,
-                1,
-                2
-            )
-            self.pdf_capitulo_padrao.setVisible(False)
+            if self.importacao_ctb:
+                defaults_layout.addWidget(
+                    self.pdf_topico_padrao,
+                    1,
+                    0,
+                    1,
+                    2
+                )
+                self.pdf_capitulo_padrao.setVisible(False)
+            else:
+                defaults_layout.addWidget(self.pdf_topico_padrao, 1, 0)
+                defaults_layout.addWidget(self.pdf_capitulo_padrao, 1, 1)
+
+            defaults_layout.addWidget(self.pdf_banca, 1, 2)
+            defaults_layout.addWidget(self.pdf_ano, 1, 3)
+            defaults_layout.addWidget(self.pdf_dificuldade, 1, 4)
+
+            defaults_layout.addWidget(QLabel("Fonte"), 2, 0)
+            defaults_layout.addWidget(self.pdf_fonte, 3, 0, 1, 5)
+
+            defaults_layout.setColumnStretch(0, 3)
+            defaults_layout.setColumnStretch(1, 3)
+            defaults_layout.setColumnStretch(2, 1)
+            defaults_layout.setColumnStretch(3, 1)
+            defaults_layout.setColumnStretch(4, 1)
+
+        if self.vpq_detectado:
+            paineis.addWidget(defaults, 56)
+            layout.addLayout(paineis)
         else:
-            defaults_layout.addWidget(self.pdf_topico_padrao, 1, 0)
-            defaults_layout.addWidget(self.pdf_capitulo_padrao, 1, 1)
-
-        defaults_layout.addWidget(self.pdf_banca, 1, 2)
-        defaults_layout.addWidget(self.pdf_ano, 1, 3)
-        defaults_layout.addWidget(self.pdf_dificuldade, 1, 4)
-
-        defaults_layout.addWidget(QLabel("Fonte"), 2, 0)
-        defaults_layout.addWidget(self.pdf_fonte, 3, 0, 1, 5)
-
-        defaults_layout.setColumnStretch(0, 3)
-        defaults_layout.setColumnStretch(1, 3)
-        defaults_layout.setColumnStretch(2, 1)
-        defaults_layout.setColumnStretch(3, 1)
-        defaults_layout.setColumnStretch(4, 1)
-
-        layout.addWidget(
-            defaults
-        )
+            layout.addWidget(defaults)
 
         ajuda = QLabel(
             (
@@ -10019,9 +10226,13 @@ class JanelaImportarPDFQuestoes(QDialog):
             True
         )
 
-        layout.addWidget(
-            ajuda
-        )
+        if self.vpq_detectado:
+            ajuda.setObjectName("importM1Info")
+            defaults_layout.addWidget(ajuda, linha_ajuda + 1, 0, 1, 6)
+            ajuda.hide()
+            ajuda_botao.toggled.connect(ajuda.setVisible)
+        else:
+            layout.addWidget(ajuda)
 
         # Barra.
         barra = QHBoxLayout()
@@ -10059,10 +10270,20 @@ class JanelaImportarPDFQuestoes(QDialog):
                 )
         )
 
-        barra.addWidget(
-            self.pdf_contagem
-        )
+        if self.vpq_detectado:
+            self.pdf_contagem.setObjectName("importM1Selection")
+            barra.setSpacing(8)
+            rotulo_tabela = QLabel("Questões da importação")
+            rotulo_tabela.setObjectName("importM1SectionTitle")
+            barra.addWidget(rotulo_tabela)
+        barra.addWidget(self.pdf_contagem)
         barra.addStretch()
+        if self.vpq_detectado:
+            self._import_m1_expandir = QPushButton("Expandir tabela")
+            self._import_m1_expandir.setCheckable(True)
+            self._import_m1_expandir.setObjectName("subtleButton")
+            self._import_m1_expandir.toggled.connect(self._import_m1_alternar_tabela)
+            barra.addWidget(self._import_m1_expandir)
         barra.addWidget(
             marcar_todas
         )
@@ -10170,10 +10391,13 @@ class JanelaImportarPDFQuestoes(QDialog):
             245
         )
 
-        layout.addWidget(
-            self.tabela_pdf,
-            1
-        )
+        if self.vpq_detectado:
+            self.tabela_pdf.setAlternatingRowColors(True)
+            self.tabela_pdf.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            self.tabela_pdf.setMinimumHeight(205)
+            self.tabela_pdf.setMaximumHeight(265)
+            self.tabela_pdf.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        layout.addWidget(self.tabela_pdf, 1)
 
         # Rodapé.
         self.botoes_importacao_pdf = QDialogButtonBox(
@@ -10212,9 +10436,24 @@ class JanelaImportarPDFQuestoes(QDialog):
             self.reject
         )
 
-        layout.addWidget(
-            self.botoes_importacao_pdf
-        )
+        if self.vpq_detectado:
+            rodape = QFrame()
+            rodape.setObjectName("importM1Footer")
+            rl = QHBoxLayout(rodape)
+            rl.setContentsMargins(10, 4, 10, 4)
+            rl.setSpacing(10)
+            self._import_m1_rodape = QLabel("Confira a classificação antes de importar.")
+            self._import_m1_rodape.setObjectName("importM1Info")
+            self._import_m1_rodape.setWordWrap(True)
+            rl.addWidget(self._import_m1_rodape, 1)
+            self.pdf_importar.setObjectName("importM1Primary")
+            self.pdf_importar.setMinimumHeight(32)
+            self.pdf_importar.setIcon(self._import_m1_icone("file", "button"))
+            cancelar.setMinimumHeight(32)
+            rl.addWidget(self.botoes_importacao_pdf)
+            layout_rodape.addWidget(rodape)
+        else:
+            layout.addWidget(self.botoes_importacao_pdf)
 
         self.pdf_topico_padrao.currentIndexChanged.connect(
             self.aplicar_topico_padrao
@@ -10225,6 +10464,146 @@ class JanelaImportarPDFQuestoes(QDialog):
             )
 
         self.preencher_tabela()
+
+    def _import_m1_icone(self, nome, tom="accent"):
+        pal = self._import_m2_pal
+        cor = QColor(pal.get(tom, pal["accent"]))
+        imagem = QPixmap(48, 48)
+        imagem.fill(Qt.transparent)
+        painter = QPainter(imagem)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.scale(2, 2)
+        pen = QPen(cor, 1.7)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        def caminho(pontos, fechar=False):
+            path = QPainterPath(QPointF(*pontos[0]))
+            for x, y in pontos[1:]:
+                path.lineTo(x, y)
+            if fechar:
+                path.closeSubpath()
+            painter.drawPath(path)
+        if nome == "shield":
+            caminho([(12, 2.5), (20, 6), (20, 12), (18, 17), (12, 21.5), (6, 17), (4, 12), (4, 6)], True)
+            if tom == "green":
+                caminho([(8, 12), (11, 15), (16, 9)])
+            else:
+                caminho([(12, 7), (12, 13)])
+                painter.drawPoint(QPointF(12, 16))
+        elif nome == "alert":
+            caminho([(12, 3), (22, 20), (2, 20)], True)
+            caminho([(12, 9), (12, 13)])
+            painter.drawPoint(QPointF(12, 16))
+        elif nome == "check":
+            painter.drawEllipse(QRectF(3, 3, 18, 18))
+            caminho([(7, 12), (10.5, 15.5), (17, 8)])
+        elif nome == "folder":
+            caminho([(3, 6), (9, 6), (11, 8), (21, 8), (21, 19), (3, 19)], True)
+        else:
+            caminho([(5, 3), (14, 3), (19, 8), (19, 21), (5, 21)], True)
+            caminho([(14, 3), (14, 8), (19, 8)])
+            caminho([(9, 12), (15, 12)])
+            caminho([(9, 16), (15, 16)])
+        painter.end()
+        imagem.setDevicePixelRatio(2)
+        return QIcon(imagem)
+
+    def _import_m1_alternar_tabela(self, expandir):
+        if expandir:
+            self.tabela_pdf.setMaximumHeight(16777215)
+            self.tabela_pdf.setMinimumHeight(280)
+        else:
+            self.tabela_pdf.setMinimumHeight(205)
+            self.tabela_pdf.setMaximumHeight(265)
+        self._import_m1_expandir.setText("Recolher tabela" if expandir else "Expandir tabela")
+
+    def _import_m1_estilo(self):
+        ancestral = self.parent()
+        while ancestral is not None and not hasattr(ancestral, "tema_atual"):
+            ancestral = ancestral.parent()
+        tema = normalizar_tema(getattr(ancestral, "tema_atual", "claro" if
+            self.palette().window().color().lightness() > 150 else "futurista"))
+        self._import_m1_tema = tema
+        if tema == "claro":
+            pal = dict(bg="#eef4f8", card="#ffffff", field="#f2f7fa", border="#c2d3df",
+                       text="#17364a", muted="#506d80", accent="#087c9c", alt="#eaf2f7",
+                       green="#178363", greenbg="#dff6ec", greenborder="#8cc9b0",
+                       gold="#805714", goldbg="#e9f0f8", goldborder="#b7c8da",
+                       red="#a62d3a", redbg="#fae9eb", redborder="#d6a0a7")
+        elif tema == "escuro":
+            pal = dict(bg="#171b22", card="#202630", field="#151b24", border="#374654",
+                       text="#e6edf2", muted="#a8b9c7", accent="#62c5dc", alt="#252e3a",
+                       green="#98e2be", greenbg="#204236", greenborder="#4f8f74",
+                       gold="#f1d69b", goldbg="#1a2533", goldborder="#5e7895",
+                       red="#f4a3a9", redbg="#332229", redborder="#79515b")
+        else:
+            pal = dict(bg="#0a1521", card="#102334", field="#0b1a29", border="#2c485c",
+                       text="#e5f1f8", muted="#9eb8ca", accent="#59cce2", alt="#14293b",
+                       green="#7ff0d0", greenbg="#0f5145", greenborder="#35a891",
+                       gold="#f1d69b", goldbg="#0d2033", goldborder="#4b6b8d",
+                       red="#f4a3a9", redbg="#30212b", redborder="#77515c")
+        pal["button"] = "#ffffff"
+        pal["jade_start"] = "#177965" if tema not in ("claro", "escuro") else pal["greenbg"]
+        pal["jade_end"] = "#0d5449" if tema not in ("claro", "escuro") else pal["greenbg"]
+        pal["jade_muted"] = "#c7e9e0" if tema not in ("claro", "escuro") else pal["muted"]
+        self._import_m2_pal = pal
+        self.setStyleSheet(self.styleSheet() + "\n" + """
+            QDialog#importM1Dialog, QWidget#importM1Body, QScrollArea#importM1Scroll { background: %(bg)s; }
+            QLabel#importM1Title { color: %(text)s; font-size: 21px; font-weight: 700; background: transparent; }
+            QLabel#importM1Subtitle, QLabel#importM1Info { color: %(muted)s; font-size: 12px; background: transparent; }
+            QLabel#importM1Symbol { background: %(card)s; border: 1px solid %(border)s; border-radius: 9px; }
+            QFrame#importM1File, QFrame#importM1MetricsBar, QFrame#importM1Defaults, QFrame#importM1Footer {
+                background: %(card)s; border: 1px solid %(border)s; border-radius: 9px;
+            }
+            QFrame#importM1Metric { background: transparent; border: none; border-radius: 0px; }
+            QFrame#importM1Metric[separator="true"] { border-left: 1px solid %(border)s; }
+            QLabel#importM1MetricLabel, QLabel#importM1FieldLabel { color: %(muted)s; font-size: 11px; background: transparent; }
+            QLabel#importM1MetricValue { color: %(accent)s; font-size: 21px; font-weight: 700; background: transparent; }
+            QLabel#importM1MetricValue[tone="neutral"] { color: %(muted)s; }
+            QLabel#importM1MetricValue[tone="ok"] { color: %(green)s; }
+            QLabel#importM1MetricValue[tone="warning"] { color: %(gold)s; }
+            QLabel#importM1SectionTitle { color: %(text)s; font-size: 14px; font-weight: 700; background: transparent; }
+            QFrame#importM1Validation[tone="ok"] {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 %(jade_start)s, stop:1 %(jade_end)s);
+                border: 1px solid %(greenborder)s; border-radius: 10px; }
+            QFrame#importM1Link[tone="ok"] { background: %(field)s; border: 1px solid %(greenborder)s; border-radius: 6px; }
+            QFrame#importM1Validation[tone="ok"] QLabel#importM1MetricLabel, QFrame#importM1Validation[tone="ok"] QLabel#importM1Info { color: %(jade_muted)s; }
+            QLabel#importM2ProtocolTitle { color: %(text)s; font-size: 22px; font-weight: 700; background: transparent; }
+            QLabel#importM2Seal { background: %(field)s; border: 1px solid %(greenborder)s; border-radius: 20px; }
+            QLabel#importM2AuditValue { color: %(text)s; font-size: 17px; font-weight: 700; background: transparent; }
+            QLabel#importM2AuditValue[tone="ok"] { color: %(green)s; }
+            QLabel#importM2Recognized { color: %(text)s; font-size: 13px; font-weight: 600; background: transparent; }
+            QFrame#importM2AuditLine { background: %(greenborder)s; border: none; }
+            QPushButton#importM2QuietButton { color: %(muted)s; background: transparent; border: none; padding: 1px 4px; font-size: 11px; }
+            QPushButton#importM2QuietButton:hover, QPushButton#importM2QuietButton:checked { color: %(accent)s; }
+            QPushButton#importM2QuietButton:focus { border: 1px solid %(accent)s; }
+
+            QFrame#importM1Validation[tone="warning"], QFrame#importM1Link[tone="warning"] {
+                background: %(goldbg)s; border: 1px solid %(goldborder)s; border-radius: 9px; }
+            QFrame#importM1Validation[tone="error"] { background: %(redbg)s; border: 1px solid %(redborder)s; border-radius: 9px; }
+            QLabel#importM1ValidationResult, QLabel#importM1LinkText { font-size: 12px; font-weight: 600; background: transparent; }
+            QLabel#importM1ValidationResult[tone="ok"], QLabel#importM1LinkText[tone="ok"] { color: %(green)s; }
+            QLabel#importM1ValidationResult[tone="warning"], QLabel#importM1LinkText[tone="warning"] { color: %(gold)s; }
+            QLabel#importM1ValidationResult[tone="error"] { color: %(red)s; }
+            QFrame#importM1Defaults QComboBox, QFrame#importM1Defaults QLineEdit, QFrame#importM1Defaults QSpinBox {
+                color: %(text)s; background: %(field)s; border: 1px solid %(border)s; border-radius: 6px; padding: 3px 8px; }
+            QFrame#importM1Defaults QComboBox:focus, QFrame#importM1Defaults QLineEdit:focus, QFrame#importM1Defaults QSpinBox:focus { border-color: %(accent)s; }
+            QFrame#importM1Defaults QComboBox::drop-down { width: 22px; border: none; background: transparent; }
+            QFrame#importM1Defaults QComboBox QAbstractItemView { background: %(card)s; color: %(text)s; border: 1px solid %(border)s; selection-background-color: %(field)s; }
+            QLabel#importM1Selection { color: %(muted)s; font-size: 12px; background: transparent; }
+            QDialog#importM1Dialog QTableWidget#pdfImportTable { alternate-background-color: %(alt)s; border-radius: 7px; }
+            QFrame#importM1Defaults QComboBox { padding-right: 26px; }
+            QFrame#importM1Defaults QComboBox::down-arrow { image: none; width: 0px; height: 0px; border: none; }
+            QPushButton#importM1Primary { background: #14627b; color: #ffffff; border: 1px solid #3b9db6;
+                border-radius: 7px; padding: 6px 16px; font-weight: 700; }
+            QPushButton#importM1Primary[empty="true"] { background: %(field)s; color: %(muted)s; border-color: %(border)s; }
+            QPushButton#importM1Primary:hover { background: #197a93; }
+            QPushButton#importM1Primary[empty="true"]:hover { background: %(card)s; }
+            QPushButton#importM1Primary:pressed { background: #104e64; }
+            QPushButton#importM1Primary:focus { border: 2px solid #7ed9e9; }
+        """ % pal)
 
     def normalizar_rotulo_vpq(
         self,
@@ -11001,6 +11380,28 @@ class JanelaImportarPDFQuestoes(QDialog):
             self.pdf_resumo_validacao.setText(
                 f"Prontas: {prontas} • Atenção: {atencao} • Duplicadas: {duplicadas}"
             )
+        if self.vpq_detectado and hasattr(self, "_import_m1_metricas"):
+            for chave, valor in (("prontas", prontas), ("atencao", atencao), ("duplicadas", duplicadas)):
+                numero = self._import_m1_metricas[chave]
+                numero.setText(str(valor))
+                tom = ("ok" if chave == "prontas" else "warning") if valor else "neutral"
+                if numero.property("tone") != tom:
+                    numero.setProperty("tone", tom)
+                    numero.style().unpolish(numero)
+                    numero.style().polish(numero)
+            if hasattr(self, "pdf_importar"):
+                vazio = selecionadas == 0 and not self.vpq_bloqueia_importacao
+                if self.pdf_importar.property("empty") != vazio:
+                    self.pdf_importar.setProperty("empty", vazio)
+                    self.pdf_importar.style().unpolish(self.pdf_importar)
+                    self.pdf_importar.style().polish(self.pdf_importar)
+                self.pdf_importar.setText(f"Importar {selecionadas} questão" if selecionadas == 1
+                                          else f"Importar {selecionadas} questões")
+            if hasattr(self, "_import_m1_rodape"):
+                self._import_m1_rodape.setText(
+                    "Importação bloqueada pela auditoria estrutural. Consulte os motivos."
+                    if self.vpq_bloqueia_importacao else
+                    f"{selecionadas} selecionadas • {prontas} prontas no total. Confira a classificação.")
 
     def ver_texto_extraido(self):
         JanelaTextoExtraidoPDF(
@@ -14534,6 +14935,136 @@ def _distribuir_questoes_simulado_r3(capacidades, objetivo):
     return alocacao
 
 
+class _VighnaSimM2Combo(QComboBox):
+    """Menu local, sem os scrollers nativos do popup de QComboBox."""
+    def showPopup(self):
+        if not self.isEnabled() or not self.count():
+            return
+        menu = QMenu(self)
+        menu.setMinimumWidth(self.width())
+        menu.setStyleSheet("""
+            QMenu { background:#102331; color:#E5EFF5; border:1px solid #35505D; padding:4px; }
+            QMenu::item { padding:7px 18px 7px 10px; background:transparent; }
+            QMenu::item:selected { background:#1C4352; color:#A8E9D6; }
+            QMenu::item:disabled { color:#8295A3; }
+        """)
+        actions = []
+        for i in range(self.count()):
+            action = menu.addAction(("✓  " if i == self.currentIndex() else "    ") + self.itemText(i))
+            index = self.model().index(i, self.modelColumn(), self.rootModelIndex())
+            flags = self.model().flags(index)
+            action.setEnabled(bool(flags & Qt.ItemIsEnabled) and bool(flags & Qt.ItemIsSelectable))
+            actions.append(action)
+        if 0 <= self.currentIndex() < len(actions):
+            menu.setActiveAction(actions[self.currentIndex()])
+        try:
+            chosen = menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
+            if chosen is not None and chosen in actions:
+                index = actions.index(chosen)
+                self.setCurrentIndex(index)
+                self.activated.emit(index)
+                self.textActivated.emit(self.itemText(index))
+        finally:
+            menu.deleteLater()
+
+
+class _VighnaSimM1Arrow(QWidget):
+    def __init__(self, control):
+        super().__init__(control)
+        self.control = control
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setFocusPolicy(Qt.NoFocus)
+        control.installEventFilter(self)
+        self.place()
+        self.show()
+
+    def place(self):
+        self.setGeometry(max(0, self.control.width()-24), 0, 22, self.control.height())
+        self.raise_()
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Resize, QEvent.Show):
+            self.place()
+        return False
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor('#B0C2D0'), 1.5))
+        x, y = self.width()/2, self.height()/2
+        p.drawLine(QPointF(x-4,y-2), QPointF(x,y+2))
+        p.drawLine(QPointF(x,y+2), QPointF(x+4,y-2))
+        p.end()
+
+
+class _VighnaSimM1Check(QCheckBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        from PySide6.QtWidgets import QStyleOptionButton
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        r = self.style().subElementRect(QStyle.SE_CheckBoxIndicator, opt, self)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor('#A8E9D6' if self.isEnabled() else '#8795A0'), 2))
+        p.drawLine(QPointF(r.left()+r.width()*.22,r.top()+r.height()*.52), QPointF(r.left()+r.width()*.43,r.top()+r.height()*.73))
+        p.drawLine(QPointF(r.left()+r.width()*.43,r.top()+r.height()*.73), QPointF(r.left()+r.width()*.79,r.top()+r.height()*.27))
+        p.end()
+
+
+class _VighnaSimM1Ring(QWidget):
+    COLORS = ('#5EABC0','#A8E9D6','#A5A3D3','#E5C88E','#EFA59B','#82A6BD','#C5B6D9','#B0C2D0')
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.rows = []
+        self.setFixedHeight(138)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setAccessibleName('Distribuição de questões por disciplina')
+
+    def set_rows(self, rows):
+        self.rows = [(str(n), int(q)) for n,q in rows if int(q)>0]
+        self.setAccessibleDescription('\n'.join(f'{n}: {q:,}'.replace(',', '.') for n,q in self.rows) or 'Nenhuma questão configurada')
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        d = min(self.width()-38, self.height()-34, 116)
+        if d <= 0:
+            p.end()
+            return
+        cx, cy = self.width()/2, self.height()/2
+        r = QRectF(cx-d/2, cy-d/2, d, d)
+        import math
+        for i in range(60):
+            a = i * math.pi / 30
+            ri, ro = d/2+8, d/2+(15 if i%5==0 else 11)
+            p.setPen(QPen(QColor('#35505D' if i%5==0 else '#294452'), 1))
+            p.drawLine(QPointF(cx+ri*math.sin(a),cy-ri*math.cos(a)), QPointF(cx+ro*math.sin(a),cy-ro*math.cos(a)))
+        p.setPen(QPen(QColor('#294452'), 1))
+        p.drawEllipse(QRectF(cx-d/2+10,cy-d/2+10,d-20,d-20))
+        p.setPen(QPen(QColor('#294452'), 9))
+        p.drawEllipse(r)
+        total = sum(q for _,q in self.rows)
+        if total:
+            cumulative = 0
+            for i, (_,q) in enumerate(self.rows):
+                a = round(5760*cumulative/total)
+                cumulative += q
+                b = round(5760*cumulative/total)
+                p.setPen(QPen(QColor(self.COLORS[i%len(self.COLORS)]), 9))
+                p.drawArc(r, 1440-a, -(b-a))
+        font = QFont(self.font()); font.setPixelSize(30 if total<10000 else 23); font.setBold(True)
+        p.setFont(font); p.setPen(QColor('#E5EFF5'))
+        p.drawText(QRectF(cx-d/2,cy-25,d,32), Qt.AlignCenter, f'{total:,}'.replace(',', '.'))
+        font.setPixelSize(10); font.setBold(False); p.setFont(font); p.setPen(QColor('#B0C2D0'))
+        p.drawText(QRectF(cx-d/2,cy+8,d,18), Qt.AlignCenter, 'QUESTÕES')
+        p.end()
+
+
 class JanelaConfigurarSimulado(QDialog):
     def __init__(
         self,
@@ -14565,22 +15096,22 @@ class JanelaConfigurarSimulado(QDialog):
             "Configurar simulado"
         )
         self.resize(
-            1040,
-            760
+            1280,
+            690
         )
         self.setMinimumSize(
-            880,
-            610
+            980,
+            580
         )
 
         layout = QVBoxLayout(
             self
         )
         layout.setContentsMargins(
-            18,
-            16,
-            18,
-            16
+            14,
+            12,
+            14,
+            12
         )
         layout.setSpacing(
             8
@@ -14590,6 +15121,7 @@ class JanelaConfigurarSimulado(QDialog):
         corpo_scroll.setWidgetResizable(True)
         corpo_scroll.setFrameShape(QFrame.NoFrame)
         corpo_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        corpo_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         corpo_scroll.setObjectName("mockExamScrollR3")
         corpo = QWidget()
         corpo.setObjectName("mockExamScrollBodyR3")
@@ -14601,43 +15133,55 @@ class JanelaConfigurarSimulado(QDialog):
         # Campos sem setas nativas defeituosas continuam editáveis por texto,
         # teclado (setas) e rolagem, com ações de seleção em lote.
         self.setStyleSheet("""
+            QDialog#mockExamConfigDialogR3 { background: #091421; color: #E5EFF5; }
+            QDialog#mockExamConfigDialogR3 QLabel { color: #B0C2D0; background: transparent; border: none; }
+            QDialog#mockExamConfigDialogR3 QLabel#pageTitle { color: #E5EFF5; font-size: 23px; font-weight: 700; }
+            QDialog#mockExamConfigDialogR3 QLabel#mockExamSectionTitle { color: #E5EFF5; font-size: 14px; font-weight: 600; }
+            QDialog#mockExamConfigDialogR3 QLabel#profileBadge { color:#B0C2D0; background:#102331; border:1px solid #294452; border-radius:6px; padding:7px 10px; }
+            QDialog#mockExamConfigDialogR3 QFrame#mockExamConfigCard, QDialog#mockExamConfigDialogR3 QFrame#mockExamM1Panel {
+                background: #102331; border: 1px solid #294452; border-radius: 9px;
+            }
             QDialog#mockExamConfigDialogR3 QScrollArea#mockExamScrollR3,
-            QDialog#mockExamConfigDialogR3 QWidget#mockExamScrollBodyR3 {
-                background-color: transparent;
-                border: none;
+            QDialog#mockExamConfigDialogR3 QWidget#mockExamScrollBodyR3,
+            QDialog#mockExamConfigDialogR3 QWidget#mockExamCheckContainerR3 { background: transparent; border: none; }
+            QDialog#mockExamConfigDialogR3 QComboBox, QDialog#mockExamConfigDialogR3 QSpinBox {
+                background:#0C1C29; color:#E5EFF5; border:1px solid #35505D; border-radius:5px; padding:2px 7px; min-height:26px;
             }
-            QDialog#mockExamConfigDialogR3 QSpinBox#mockExamSpinR3 {
-                padding: 4px 9px;
-                min-height: 34px;
-                min-width: 100px;
+            QDialog#mockExamConfigDialogR3 QComboBox { padding-right:24px; }
+            QDialog#mockExamConfigDialogR3 QStackedWidget#mockExamM2Pages,
+            QDialog#mockExamConfigDialogR3 QWidget#mockExamM2Page { background:transparent; border:none; }
+            QDialog#mockExamConfigDialogR3 QSpinBox#mockExamM2Quantity {
+                background:#0C1C29; color:#E5EFF5; border:1px solid #35505D; border-radius:5px;
+                min-height:0px; padding:1px 5px;
             }
-            QDialog#mockExamConfigDialogR3 QComboBox#mockExamComboR3 {
-                padding-left: 9px;
-                padding-right: 30px;
-                min-height: 34px;
-            }
-            QDialog#mockExamConfigDialogR3 QComboBox#mockExamComboR3::drop-down {
-                width: 28px;
-                border-left: 1px solid rgba(89, 171, 207, 95);
-            }
-            QDialog#mockExamConfigDialogR3 QTableWidget#mockExamTable {
-                selection-background-color: rgba(0, 178, 218, 50);
-            }
-            QDialog#mockExamConfigDialogR3 QWidget#mockExamCheckContainerR3 {
-                background: transparent;
-                border: 0px;
-            }
-            QDialog#mockExamConfigDialogR3 QPushButton#mockExamSecondaryR3 {
-                padding: 6px 12px;
-                min-height: 30px;
-                border: 1px solid rgba(79, 158, 192, 120);
-                border-radius: 7px;
-            }
-            QDialog#mockExamConfigDialogR3 QLabel#mockExamGlobalSummaryR3 {
-                padding: 9px 11px;
-                border: 1px solid rgba(56, 156, 193, 110);
-                border-radius: 8px;
-            }
+            QDialog#mockExamConfigDialogR3 QSpinBox#mockExamM2Quantity:disabled { color:#8295A3; background:#132532; border-color:#294452; }
+            QDialog#mockExamConfigDialogR3 QSpinBox#mockExamM2Quantity:focus { border-color:#A8E9D6; }
+            QDialog#mockExamConfigDialogR3 QFrame#mockExamM2Metric { background:#0C1C29; border:1px solid #294452; border-radius:6px; }
+            QDialog#mockExamConfigDialogR3 QLabel#mockExamM2MetricValue { font-size:20px; font-weight:700; }
+            QDialog#mockExamConfigDialogR3 QTableWidget::item { border-bottom:1px solid #223B49; }
+            QDialog#mockExamConfigDialogR3 QTableWidget#mockExamM2Legend::item { border:none; padding:1px; }
+            QDialog#mockExamConfigDialogR3 QComboBox::drop-down { border:0; width:23px; background:transparent; }
+            QDialog#mockExamConfigDialogR3 QComboBox::down-arrow { image:none; }
+            QDialog#mockExamConfigDialogR3 QComboBox QAbstractItemView { background:#102331; color:#E5EFF5; border:1px solid #35505D; selection-background-color:#235149; selection-color:#E5EFF5; outline:0; }
+            QDialog#mockExamConfigDialogR3 QComboBox:focus, QDialog#mockExamConfigDialogR3 QSpinBox:focus { border:1px solid #A8E9D6; }
+            QDialog#mockExamConfigDialogR3 QSpinBox:disabled { color:#8295A3; background:#132532; border-color:#294452; }
+            QDialog#mockExamConfigDialogR3 QCheckBox { color:#B0C2D0; spacing:7px; background:transparent; }
+            QDialog#mockExamConfigDialogR3 QCheckBox::indicator { width:16px; height:16px; border:1px solid #5EABC0; border-radius:4px; background:#0C1C29; image:none; }
+            QDialog#mockExamConfigDialogR3 QCheckBox::indicator:checked { background:#235149; border-color:#A8E9D6; image:none; }
+            QDialog#mockExamConfigDialogR3 QCheckBox:focus { outline: 1px solid #A8E9D6; }
+            QDialog#mockExamConfigDialogR3 QCheckBox::indicator:disabled { background:#152532; border-color:#526574; }
+            QDialog#mockExamConfigDialogR3 QTableWidget { background:#0C1C29; alternate-background-color:#142836; color:#E5EFF5; border:1px solid #294452; border-radius:5px; gridline-color:#294452; }
+            QDialog#mockExamConfigDialogR3 QHeaderView::section { background:#17303D; color:#B0C2D0; border:0; border-bottom:1px solid #35505D; padding:5px 3px; font-weight:600; }
+            QDialog#mockExamConfigDialogR3 QPushButton { background:#102331; color:#B0C2D0; border:1px solid #35505D; border-radius:6px; padding:5px 9px; min-height:25px; }
+            QDialog#mockExamConfigDialogR3 QPushButton:hover { background:#1C3D4B; border-color:#5EABC0; color:#E5EFF5; }
+            QDialog#mockExamConfigDialogR3 QPushButton:focus { border:1px solid #A8E9D6; }
+            QDialog#mockExamConfigDialogR3 QPushButton#mockExamStartButton { background:#302E29; border:1px solid #8F8060; color:#E5C88E; font-weight:700; padding:7px 16px; }
+            QDialog#mockExamConfigDialogR3 QPushButton#mockExamStartButton:hover { background:#423A2C; border-color:#E5C88E; }
+            QDialog#mockExamConfigDialogR3 QPushButton#mockExamStartButton:disabled { background:#182530; color:#8295A3; border-color:#294452; }
+            QDialog#mockExamConfigDialogR3 QScrollBar:vertical { background:#091421; width:9px; margin:0; }
+            QDialog#mockExamConfigDialogR3 QScrollBar::handle:vertical { background:#35505D; border-radius:4px; min-height:22px; }
+            QDialog#mockExamConfigDialogR3 QScrollBar::add-line:vertical, QDialog#mockExamConfigDialogR3 QScrollBar::sub-line:vertical { height:0; }
+            QDialog#mockExamConfigDialogR3 QScrollBar::add-page:vertical, QDialog#mockExamConfigDialogR3 QScrollBar::sub-page:vertical { background:transparent; }
         """)
 
         # ----------------------------------------------------
@@ -14694,7 +15238,14 @@ class JanelaConfigurarSimulado(QDialog):
             Qt.AlignVCenter
         )
 
-        corpo_layout.addLayout(cabecalho)
+        header_card = QFrame()
+        header_card.setObjectName("mockExamM1Panel")
+        cabecalho.setContentsMargins(11, 8, 11, 8)
+        header_card.setLayout(cabecalho)
+        corpo_layout.addWidget(header_card)
+        setores = QHBoxLayout()
+        setores.setSpacing(10)
+        corpo_layout.addLayout(setores, 1)
 
         # ----------------------------------------------------
         # TIPO E OPÇÕES GERAIS
@@ -14722,9 +15273,11 @@ class JanelaConfigurarSimulado(QDialog):
         )
         etapa_config = QLabel("01 — Configurações da prova")
         etapa_config.setObjectName("mockExamSectionTitle")
-        config_layout.addWidget(etapa_config, 0, 0, 1, 2)
+        config_layout.addWidget(etapa_config, 0, 0)
+        config_card.setMinimumWidth(245)
+        config_card.setMaximumWidth(270)
 
-        self.tipo = QComboBox()
+        self.tipo = _VighnaSimM2Combo()
         self.tipo.setObjectName("mockExamComboR3")
         self.tipo.setMinimumHeight(
             34
@@ -14756,7 +15309,7 @@ class JanelaConfigurarSimulado(QDialog):
             34
         )
 
-        self.preferir_ineditas = QCheckBox(
+        self.preferir_ineditas = _VighnaSimM1Check(
             "Preferir questões inéditas"
         )
         self.preferir_ineditas.setChecked(
@@ -14769,7 +15322,7 @@ class JanelaConfigurarSimulado(QDialog):
             )
         )
 
-        self.formato = QComboBox()
+        self.formato = _VighnaSimM2Combo()
         self.formato.setObjectName("mockExamComboR3")
         self.formato.setMinimumHeight(34)
         self.formato.addItem(
@@ -14788,7 +15341,7 @@ class JanelaConfigurarSimulado(QDialog):
             "Limita o simulado ao formato escolhido sem alterar a disciplina ou o tópico."
         )
 
-        self.regra_pontuacao = QComboBox()
+        self.regra_pontuacao = _VighnaSimM2Combo()
         self.regra_pontuacao.setObjectName("mockExamComboR3")
         self.regra_pontuacao.setMinimumHeight(34)
         self.regra_pontuacao.addItem(
@@ -14803,65 +15356,18 @@ class JanelaConfigurarSimulado(QDialog):
             "A pontuação do simulado é independente do Domínio e da inteligência acadêmica."
         )
 
-        config_layout.addWidget(
-            QLabel(
-                "Tipo de simulado"
-            ),
-            1,
-            0
-        )
-        config_layout.addWidget(
-            QLabel(
-                "Tempo limite"
-            ),
-            1,
-            1
-        )
-
-        config_layout.addWidget(
-            self.tipo,
-            2,
-            0
-        )
-        config_layout.addWidget(
-            self.tempo,
-            2,
-            1
-        )
-        config_layout.addWidget(
-            self.preferir_ineditas,
-            5,
-            0,
-            1,
-            2
-        )
-        config_layout.addWidget(
-            QLabel("Formato das questões"),
-            3,
-            0
-        )
-        config_layout.addWidget(
-            QLabel("Pontuação"),
-            3,
-            1
-        )
-        config_layout.addWidget(
-            self.formato,
-            4,
-            0
-        )
-        config_layout.addWidget(
-            self.regra_pontuacao,
-            4,
-            1
-        )
-
-        config_layout.setColumnStretch(0, 1)
-        config_layout.setColumnStretch(1, 1)
-        config_layout.setColumnMinimumWidth(0, 300)
-        config_layout.setColumnMinimumWidth(1, 300)
-
-        corpo_layout.addWidget(config_card)
+        for row, (label, control) in enumerate((
+            ("Tipo de simulado", self.tipo), ("Formato das questões", self.formato),
+            ("Tempo limite", self.tempo), ("Pontuação", self.regra_pontuacao),
+        )):
+            config_layout.addWidget(QLabel(label), 1+row*2, 0)
+            config_layout.addWidget(control, 2+row*2, 0)
+            control.setMinimumWidth(0)
+            control.setMinimumHeight(31)
+            control.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self._sim_m1_arrows = [_VighnaSimM1Arrow(c) for c in (self.tipo,self.formato,self.regra_pontuacao)]
+        config_layout.addWidget(self.preferir_ineditas, 9, 0)
+        setores.addWidget(config_card, 0)
 
         nota = QLabel(
             (
@@ -14881,32 +15387,38 @@ class JanelaConfigurarSimulado(QDialog):
 
         self.regras_detalhadas = nota
         self.regras_detalhadas.setVisible(False)
-        regras_linha = QHBoxLayout()
+        regras_linha = QVBoxLayout()
+        regras_linha.setSpacing(5)
         regras_resumo = QLabel(
             "Durante a prova, o gabarito e a correção ficam ocultos até a entrega."
         )
         regras_resumo.setWordWrap(True)
-        regras_linha.addWidget(regras_resumo, 1)
+        regras_linha.addWidget(regras_resumo)
         self.botao_regras = QPushButton("Como funciona ▸")
         self.botao_regras.setObjectName("mockExamSecondaryR3")
         self.botao_regras.setCheckable(True)
         self.botao_regras.setAccessibleName("Expandir as regras do simulado")
         self.botao_regras.toggled.connect(self.alternar_regras)
         regras_linha.addWidget(self.botao_regras)
-        corpo_layout.addLayout(regras_linha)
-        corpo_layout.addWidget(self.regras_detalhadas)
+        config_layout.addLayout(regras_linha, 10, 0)
+        config_layout.addWidget(self.regras_detalhadas, 11, 0)
+        config_layout.setRowStretch(12, 1)
 
         # ----------------------------------------------------
         # CONTEÚDO VARIÁVEL
         # ----------------------------------------------------
 
         self.paginas = QStackedWidget()
+        self.paginas.setObjectName("mockExamM2Pages")
+        self.paginas.setMinimumWidth(0)
+        self.paginas.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
 
         # ====================================================
         # PERSONALIZADO
         # ====================================================
 
         pagina_personalizado = QWidget()
+        pagina_personalizado.setObjectName("mockExamM2Page")
         personalizado_layout = QVBoxLayout(
             pagina_personalizado
         )
@@ -14923,7 +15435,7 @@ class JanelaConfigurarSimulado(QDialog):
         personalizado_header = QHBoxLayout()
 
         personalizado_titulo = QLabel(
-            "02 — Disciplinas e quantidade de questões"
+            "02 — Composição da prova"
         )
         personalizado_titulo.setObjectName(
             "mockExamSectionTitle"
@@ -14983,10 +15495,11 @@ class JanelaConfigurarSimulado(QDialog):
         )
         self.tabela_personalizado.setMinimumHeight(200)
         self.tabela_personalizado.setWordWrap(False)
-        self.tabela_personalizado.setToolTip(
+        self.tabela_personalizado.setAccessibleDescription(
             "Inclua matérias, depois digite a quantidade em cada linha. Use as setas do teclado para ajustar."
         )
-        self.tabela_personalizado.horizontalHeader().setMinimumHeight(38)
+        self.tabela_personalizado.horizontalHeader().setMinimumHeight(33)
+        self.tabela_personalizado.setAlternatingRowColors(True)
 
         header = (
             self.tabela_personalizado.horizontalHeader()
@@ -14998,7 +15511,7 @@ class JanelaConfigurarSimulado(QDialog):
 
         # Larguras fixas para os dados e o QSpinBox; somente Matéria estica.
         # ResizeToContents diminuía a última coluna e cortava suas setas.
-        for coluna, largura in ((0, 78), (2, 120), (3, 112), (4, 154)):
+        for coluna, largura in ((0, 53), (2, 87), (3, 72), (4, 92)):
             header.setSectionResizeMode(coluna, QHeaderView.Fixed)
             self.tabela_personalizado.setColumnWidth(coluna, largura)
 
@@ -15015,7 +15528,7 @@ class JanelaConfigurarSimulado(QDialog):
                 "disciplina_id"
             ]
 
-            check = QCheckBox()
+            check = _VighnaSimM1Check()
             check.setObjectName(
                 "mockExamDisciplineCheck"
             )
@@ -15061,12 +15574,11 @@ class JanelaConfigurarSimulado(QDialog):
                     ]
                 )
             )
-            ineditas.setTextAlignment(
-                Qt.AlignCenter
-            )
+            ineditas.setTextAlignment(Qt.AlignCenter)
+            ineditas.setForeground(QBrush(QColor('#E5C88E')))
 
             spin = QSpinBox()
-            spin.setObjectName("mockExamSpinR3")
+            spin.setObjectName("mockExamM2Quantity")
             spin.setButtonSymbols(QAbstractSpinBox.NoButtons)
             spin.setAlignment(Qt.AlignCenter)
             spin.setToolTip("Digite uma quantidade ou use as setas do teclado.")
@@ -15082,8 +15594,9 @@ class JanelaConfigurarSimulado(QDialog):
             spin.setEnabled(
                 False
             )
-            spin.setMinimumWidth(110)
-            spin.setMinimumHeight(30)
+            spin.setMinimumWidth(0)
+            spin.setFixedHeight(30)
+            spin.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
             self.tabela_personalizado.setCellWidget(
                 linha,
@@ -15108,8 +15621,8 @@ class JanelaConfigurarSimulado(QDialog):
             spin_container = QWidget()
             spin_container.setObjectName("mockExamCheckContainerR3")
             spin_layout = QHBoxLayout(spin_container)
-            spin_layout.setContentsMargins(8, 3, 8, 3)
-            spin_layout.addWidget(spin)
+            spin_layout.setContentsMargins(4, 2, 4, 2)
+            spin_layout.addWidget(spin, 0, Qt.AlignVCenter)
             self.tabela_personalizado.setCellWidget(
                 linha,
                 4,
@@ -15125,6 +15638,7 @@ class JanelaConfigurarSimulado(QDialog):
                 disciplina_id
             ] = {
                 "check": check,
+                "check_container": check_container,
                 "spin": spin,
                 "dados": item,
                 "linha": linha,
@@ -15163,6 +15677,7 @@ class JanelaConfigurarSimulado(QDialog):
         # ====================================================
 
         pagina_vighna = QWidget()
+        pagina_vighna.setObjectName("mockExamM2Page")
         vighna_layout = QVBoxLayout(
             pagina_vighna
         )
@@ -15238,13 +15753,7 @@ class JanelaConfigurarSimulado(QDialog):
         vighna_opcoes.addWidget(
             self.quantidade_vighna
         )
-        vighna_opcoes.addSpacing(
-            8
-        )
-        vighna_opcoes.addWidget(
-            vighna_explicacao,
-            1
-        )
+        vighna_opcoes.addStretch(1)
 
         self.tabela_vighna = QTableWidget()
         self.tabela_vighna.setObjectName(
@@ -15276,7 +15785,8 @@ class JanelaConfigurarSimulado(QDialog):
             Qt.ScrollBarAsNeeded
         )
         self.tabela_vighna.setWordWrap(False)
-        self.tabela_vighna.horizontalHeader().setMinimumHeight(38)
+        self.tabela_vighna.horizontalHeader().setMinimumHeight(33)
+        self.tabela_vighna.setAlternatingRowColors(True)
 
         header_vighna = (
             self.tabela_vighna.horizontalHeader()
@@ -15286,7 +15796,7 @@ class JanelaConfigurarSimulado(QDialog):
             QHeaderView.Stretch
         )
 
-        for coluna, largura in ((1, 95), (2, 190), (3, 120), (4, 105)):
+        for coluna, largura in ((1, 62), (2, 132), (3, 87), (4, 83)):
             header_vighna.setSectionResizeMode(coluna, QHeaderView.Fixed)
             self.tabela_vighna.setColumnWidth(coluna, largura)
 
@@ -15300,6 +15810,7 @@ class JanelaConfigurarSimulado(QDialog):
         vighna_layout.addLayout(
             vighna_opcoes
         )
+        vighna_layout.addWidget(vighna_explicacao)
         vighna_layout.addWidget(
             self.tabela_vighna,
             1
@@ -15310,11 +15821,90 @@ class JanelaConfigurarSimulado(QDialog):
             pagina_vighna
         )
 
-        corpo_layout.addWidget(self.paginas, 1)
-        self.resumo_geral = QLabel()
+        center = QFrame()
+        center.setObjectName("mockExamM1Panel")
+        center.setMinimumWidth(400)
+        center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(10, 10, 10, 10)
+        center_layout.addWidget(self.paginas, 1)
+        setores.addWidget(center, 1)
+
+        resumo_card = QFrame()
+        resumo_card.setObjectName("mockExamM1Panel")
+        resumo_card.setMinimumWidth(275)
+        resumo_card.setMaximumWidth(310)
+        resumo_layout = QVBoxLayout(resumo_card)
+        resumo_layout.setContentsMargins(10, 8, 10, 8)
+        resumo_layout.setSpacing(5)
+        resumo_titulo = QLabel("03 — Resumo da prova")
+        resumo_titulo.setObjectName("mockExamSectionTitle")
+        resumo_layout.addWidget(resumo_titulo)
+        self._sim_m1_ring = _VighnaSimM1Ring()
+        resumo_layout.addWidget(self._sim_m1_ring)
+        self._sim_m1_legend = QTableWidget(0, 3)
+        self._sim_m1_legend.setObjectName("mockExamM2Legend")
+        self._sim_m1_legend.setIconSize(QSize(8,8))
+        self._sim_m1_legend.setHorizontalHeaderLabels(["Disciplina", "Qtd.", "%"])
+        self._sim_m1_legend.verticalHeader().hide()
+        self._sim_m1_legend.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._sim_m1_legend.setSelectionMode(QAbstractItemView.NoSelection)
+        self._sim_m1_legend.setShowGrid(False)
+        self._sim_m1_legend.setAlternatingRowColors(True)
+        self._sim_m1_legend.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._sim_m1_legend.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self._sim_m1_legend.horizontalHeader().setSectionResizeMode(1, QHeaderView.Fixed)
+        self._sim_m1_legend.setColumnWidth(1, 45)
+        self._sim_m1_legend.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
+        self._sim_m1_legend.setColumnWidth(2, 52)
+        self._sim_m1_legend.horizontalHeader().setMinimumHeight(25)
+        self._sim_m1_legend.setMinimumHeight(80)
+        self._sim_m1_legend.setWordWrap(False)
+        resumo_layout.addWidget(self._sim_m1_legend, 1)
+        self.resumo_geral = QLabel(resumo_card)
         self.resumo_geral.setObjectName("mockExamGlobalSummaryR3")
+        self.resumo_geral.setTextFormat(Qt.PlainText)
         self.resumo_geral.setWordWrap(True)
-        corpo_layout.addWidget(self.resumo_geral)
+        # Mantém o texto original para compatibilidade; a ficha visível usa campos próprios.
+        self.resumo_geral.hide()
+        metrics = QHBoxLayout()
+        metrics.setSpacing(5)
+        self._sim_m2_metrics = {}
+        for key, title, color in (("materias", "Disciplinas", "#5EABC0"), ("pontos", "Máximo teórico", "#E5C88E")):
+            metric = QFrame()
+            metric.setObjectName("mockExamM2Metric")
+            ml = QVBoxLayout(metric)
+            ml.setContentsMargins(7,3,7,3)
+            ml.setSpacing(1)
+            ml.addWidget(QLabel(title))
+            value = QLabel("0")
+            value.setObjectName("mockExamM2MetricValue")
+            value.setStyleSheet(f"color:{color};")
+            ml.addWidget(value)
+            self._sim_m2_metrics[key] = value
+            metrics.addWidget(metric,1)
+        resumo_layout.addLayout(metrics)
+        details = QGridLayout()
+        details.setContentsMargins(0,0,0,0)
+        details.setHorizontalSpacing(5)
+        details.setVerticalSpacing(2)
+        details.setColumnStretch(1,1)
+        self._sim_m2_details = {}
+        for row,(key,title) in enumerate((("tempo","Tempo limite"),("regra","Pontuação"),("formato","Formato"),("ineditas","Inéditas"))):
+            details.addWidget(QLabel(title),row,0)
+            value = QLabel("—")
+            value.setTextFormat(Qt.PlainText)
+            value.setWordWrap(True)
+            value.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
+            value.setStyleSheet("color:#E5EFF5;" if key!="ineditas" else "color:#E5C88E;")
+            value.setMinimumWidth(0)
+            value.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+            details.addWidget(value,row,1)
+            self._sim_m2_details[key] = value
+        resumo_layout.addLayout(details)
+        self._sim_m1_status = QLabel()
+        self._sim_m1_status.setWordWrap(True)
+        self._sim_m1_auto = []
+        setores.addWidget(resumo_card, 0)
         corpo_scroll.setWidget(corpo)
         layout.addWidget(corpo_scroll, 1)
 
@@ -15348,9 +15938,14 @@ class JanelaConfigurarSimulado(QDialog):
             self.reject
         )
 
-        layout.addWidget(
-            botoes
-        )
+        rodape = QFrame()
+        rodape.setObjectName("mockExamM1Panel")
+        rodape_layout = QHBoxLayout(rodape)
+        rodape_layout.setContentsMargins(10, 5, 10, 5)
+        # Status de prévia já calculado; sem repetir os contadores do painel.
+        rodape_layout.addWidget(self._sim_m1_status, 1)
+        rodape_layout.addWidget(botoes)
+        layout.addWidget(rodape)
 
         self.tipo.currentIndexChanged.connect(
             self.atualizar_tipo
@@ -15418,28 +16013,66 @@ class JanelaConfigurarSimulado(QDialog):
         alocacao = _distribuir_questoes_simulado_r3(ativos, min(50, sum(ativos.values())))
         self.alterar_materias_em_lote(alocacao)
 
+    def _sim_m1_composicao(self):
+        if self.tipo.currentIndex() == 0:
+            return [(self.tabela_personalizado.item(self.linhas_personalizadas[k]["linha"], 1).text(), q)
+                    for k,q in self.quantidades_personalizadas().items() if q>0]
+        return [(str(n), int(q)) for n,q in self._sim_m1_auto if int(q)>0]
+
     def atualizar_resumo_geral(self, *_args):
         if not hasattr(self, "resumo_geral") or not hasattr(self, "iniciar"):
             return
+        rows = self._sim_m1_composicao()
+        qtd, materias = sum(q for _,q in rows), len(rows)
         minutos = self.tempo.value()
-        tempo_txt = f"{minutos} min" if minutos else "sem limite"
+        tempo_txt = f"{minutos} min" if minutos else "Sem limite"
         regra_txt = "Cebraspe (+1/−1)" if self.regra_pontuacao.currentData() == "CEBRASPE" else "Normal (+1/0)"
-        ineditas = "priorizadas (com complemento se necessário)" if self.preferir_ineditas.isChecked() else "sem prioridade"
+        ineditas = "Priorizar; completar se necessário" if self.preferir_ineditas.isChecked() else "Sem prioridade"
         if self.tipo.currentIndex() == 0:
-            quantidades = self.quantidades_personalizadas()
-            qtd, materias = sum(quantidades.values()), len(quantidades)
-        else:
-            tem_disponibilidade = any(
-                int(item.get("disponiveis", 0) or 0) > 0
-                for item in self.disponibilidade
-            )
-            qtd = int(self.quantidade_vighna.value()) if tem_disponibilidade else 0
-            materias = self.tabela_vighna.rowCount() if tem_disponibilidade else 0
-        status = "Selecione matérias e quantidades." if qtd <= 0 else f"{materias} matéria(s) • {qtd} questão(ões)"
+            for linha in self.linhas_personalizadas.values():
+                selected = linha['check'].isChecked()
+                brush = QBrush(QColor('#142B36')) if selected else QBrush()
+                linha['check_container'].setStyleSheet(
+                    "QWidget#mockExamCheckContainerR3 {background:transparent;border:none;border-left:2px solid "
+                    + ("#A8E9D6" if selected else "transparent") + ";}")
+                for coluna in (1,2,3):
+                    cell = self.tabela_personalizado.item(linha['linha'], coluna)
+                    if cell is not None:
+                        cell.setBackground(brush)
+        self._sim_m1_ring.set_rows(rows)
+        self._sim_m1_legend.setRowCount(len(rows))
+        for i,(n,q) in enumerate(rows):
+            # Nome integral continua na tabela central e na acessibilidade.
+            label = "CTB" if n.strip().casefold() == "código de trânsito brasileiro" else n
+            name = QTableWidgetItem(label)
+            name.setData(Qt.AccessibleTextRole, n)
+            color = self._sim_m1_ring.COLORS[i%len(self._sim_m1_ring.COLORS)]
+            swatch = QPixmap(8,8)
+            swatch.fill(QColor(color))
+            name.setIcon(QIcon(swatch))
+            value = QTableWidgetItem(f"{q:,}".replace(",", "."))
+            value.setTextAlignment(Qt.AlignCenter)
+            pct = QTableWidgetItem(f"{100*q/qtd:.1f}".replace(".", ",")+"%")
+            pct.setTextAlignment(Qt.AlignCenter)
+            self._sim_m1_legend.setItem(i,0,name)
+            self._sim_m1_legend.setItem(i,1,value)
+            self._sim_m1_legend.setItem(i,2,pct)
+            self._sim_m1_legend.setRowHeight(i,24)
         self.resumo_geral.setText(
-            f"03 — Resumo da prova  |  {status}  |  Tempo: {tempo_txt}  |  "
-            f"Pontuação: {regra_txt}  |  Inéditas: {ineditas}"
+            f"Disciplinas: {materias}\nTempo: {tempo_txt}\nPontuação: {regra_txt}\n"
+            f"Máximo teórico: {qtd:,} pontos\nFormato: {self.formato.currentText()}\nInéditas: {ineditas}".replace(f"{qtd:,} pontos",f"{qtd:,}".replace(",", ".")+" pontos")
         )
+        self._sim_m2_metrics["materias"].setText(str(materias))
+        self._sim_m2_metrics["pontos"].setText(f"{qtd:,}".replace(",", "."))
+        for key,text,tip in (
+            ("tempo",tempo_txt,tempo_txt), ("regra",regra_txt,regra_txt),
+            ("formato",self.formato.currentText(),self.formato.currentText()),
+            ("ineditas","Priorizar" if self.preferir_ineditas.isChecked() else "Sem prioridade",ineditas),
+        ):
+            self._sim_m2_details[key].setText(text)
+            self._sim_m2_details[key].setToolTip(tip)
+        self._sim_m1_status.setText("Prévia configurada • validação ao iniciar" if qtd>0 else "Selecione matérias e quantidades." if self.tipo.currentIndex()==0 else "Nenhuma questão prevista para o formato.")
+        self._sim_m1_status.setStyleSheet("color: #A8E9D6;" if qtd>0 else "color: #E5C88E;")
 
     def tipo_questao_selecionado(self):
         return self.formato.currentData()
@@ -15463,10 +16096,10 @@ class JanelaConfigurarSimulado(QDialog):
 
             item_disponiveis = self.tabela_personalizado.item(numero_linha, 2)
             if item_disponiveis is not None:
-                item_disponiveis.setText(str(disponiveis))
+                item_disponiveis.setText(f"{disponiveis:,}".replace(",", "."))
             item_ineditas = self.tabela_personalizado.item(numero_linha, 3)
             if item_ineditas is not None:
-                item_ineditas.setText(str(ineditas))
+                item_ineditas.setText(f"{ineditas:,}".replace(",", "."))
 
             check = linha["check"]
             spin = linha["spin"]
@@ -15600,6 +16233,7 @@ class JanelaConfigurarSimulado(QDialog):
         self
     ):
         if not self.disponibilidade:
+            self._sim_m1_auto = []
             self.tabela_vighna.setRowCount(0)
             self.vighna_resumo.setText(
                 "Nenhuma questão disponível no perfil ativo."
@@ -15621,6 +16255,7 @@ class JanelaConfigurarSimulado(QDialog):
             tipo_questao=self.tipo_questao_selecionado(),
         )
         alocacoes = plano["alocacoes"]
+        self._sim_m1_auto = [(item["disciplina"], item["quantidade"]) for item in alocacoes]
         self.tabela_vighna.setRowCount(len(alocacoes))
 
         for linha, item in enumerate(alocacoes):
@@ -45529,6 +46164,11 @@ class _FundoIntegralBateriaB26R7(QWidget):
     def paintEvent(self, evento):
         if self.width() < 30 or self.height() < 30:
             return
+        # VighnaBattery M1: camada visual alternativa, sem novos ativos ou eventos.
+        janela = self.parentWidget()
+        if getattr(janela, "_m1_bateria_mineral", False):
+            self._m1_pintar_mineral(janela)
+            return
         pixmap = self._pixmaps[1 if self._monocromatico else 0]
         if pixmap.isNull():
             return
@@ -45542,6 +46182,86 @@ class _FundoIntegralBateriaB26R7(QWidget):
         pintor.setRenderHint(QPainter.SmoothPixmapTransform, True)
         pintor.drawPixmap(alvo, pixmap)
         pintor.end()
+
+    def _m1_pintar_mineral(self, janela):
+        """Fundo estatico e faixa HUD; sem alterar geometria ou capturar cliques."""
+        pb = self._monocromatico
+        w, h = self.width(), self.height()
+        painter = QPainter(self)
+        try:
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            base = QLinearGradient(0, 0, 0, max(1, h))
+            base.setColorAt(0.0, QColor("#161616" if pb else "#102331"))
+            base.setColorAt(0.32, QColor("#101010" if pb else "#091421"))
+            base.setColorAt(1.0, QColor("#0D0D0D" if pb else "#08131F"))
+            painter.fillRect(self.rect(), QBrush(base))
+            header = getattr(janela, "cabecalho_sessao", None)
+            scroll = getattr(janela, "scroll_questao", None)
+            if header is None or scroll is None:
+                return
+            x = max(0, header.geometry().left())
+            right = min(w - 1, header.geometry().right())
+            top = max(0, header.geometry().bottom() + 5)
+            bottom = min(h - 1, scroll.mapTo(janela, QPoint(0, 0)).y() - 3)
+            if right - x < 40 or bottom - top < 28:
+                return
+            band = QRectF(x + 0.5, top + 0.5, right - x - 1, bottom - top - 1)
+            painter.setPen(QPen(QColor("#343434" if pb else "#294452"), 1))
+            gradiente_hud = QLinearGradient(band.left(), band.top(), band.right(), band.top())
+            gradiente_hud.setColorAt(0.0, QColor("#202020" if pb else "#162D3B"))
+            gradiente_hud.setColorAt(0.45, QColor("#191919" if pb else "#102331"))
+            gradiente_hud.setColorAt(1.0, QColor("#191919" if pb else "#102331"))
+            painter.setBrush(QBrush(gradiente_hud))
+            painter.drawRoundedRect(band, 8, 8)
+            # Luz ambiental suave na faixa do brasao, nao na area de leitura.
+            painter.save()
+            try:
+                painter.setClipRect(band.adjusted(2, 2, -2, -2))
+                plano = getattr(janela, "_m1r1_plano_hud", None)
+                bx = w * 0.24
+                if plano:
+                    bx = plano["brasao"][0] + plano["brasao"][2] / 2
+                halo = QRadialGradient(QPointF(bx, (top + bottom) / 2),
+                                       max(45.0, (bottom - top) * 1.12))
+                halo.setColorAt(0, QColor(150, 150, 150, 29) if pb else QColor(94, 171, 192, 61))
+                halo.setColorAt(0.65, QColor(150, 150, 150, 9) if pb else QColor(94, 171, 192, 13))
+                halo.setColorAt(1, QColor(0, 0, 0, 0))
+                painter.fillRect(band, QBrush(halo))
+                if plano:
+                    bx, by, bw, bh = plano["brasao"]
+                    cx, cy, cw, ch = plano["combo"]
+                    painter.setBrush(Qt.NoBrush)
+                    painter.setPen(QPen(QColor("#414141" if pb else "#35505D"), 1))
+                    centro = QPointF(bx + bw/2, by + bh/2)
+                    raio = max(20.0, bw/2 - 3)
+                    painter.drawEllipse(centro, raio, raio)
+                    painter.setPen(QPen(QColor(170, 170, 170, 70) if pb else QColor(229, 200, 142, 95), 1))
+                    painter.drawEllipse(centro, raio - 5, raio - 5)
+                    # Marcacoes externas estaticas, sem sinalizar conquistas.
+                    painter.setPen(QPen(QColor(156, 156, 156, 65) if pb else QColor(94, 171, 192, 76), 0.8))
+                    for i in range(36):
+                        angulo = i * 2.0 * math.pi / 36.0
+                        r0 = raio + 2.0
+                        r1 = raio + (5.0 if i % 3 == 0 else 3.5)
+                        painter.drawLine(QPointF(centro.x()+r0*math.cos(angulo), centro.y()+r0*math.sin(angulo)),
+                                         QPointF(centro.x()+r1*math.cos(angulo), centro.y()+r1*math.sin(angulo)))
+                    painter.setPen(QPen(QColor("#414141" if pb else "#294452"), 1))
+                    for divisor in (plano["progresso"][0] - 10, cx - 7, plano["caneta_x"] - 12):
+                        painter.drawLine(QPointF(divisor, top + 13), QPointF(divisor, bottom - 13))
+                    dock = getattr(janela, "faixa_caneta", None)
+                    if dock is not None and dock.isVisible():
+                        p = dock.mapTo(janela, QPoint(0, 0))
+                        altura_rotulo = p.y() - top - 10
+                        if altura_rotulo >= 22:
+                            painter.setFont(QFont("Bahnschrift", 9, QFont.DemiBold))
+                            painter.setPen(QColor("#B8B8B8" if pb else "#B0C2D0"))
+                            painter.drawText(QRectF(p.x() + 7, max(top + 5, p.y() - 26),
+                                max(0, right - p.x() - 12), 22),
+                                Qt.AlignLeft | Qt.AlignVCenter, "FERRAMENTAS DE LEITURA")
+            finally:
+                painter.restore()
+        finally:
+            painter.end()
 
 
 class _RecompensasCenicasB38(QWidget):
@@ -47063,6 +47783,17 @@ class _ConstelacaoSinapticaB26(QWidget):
         painter.save()
         painter.translate(1.25*math.sin(t*5*math.pi)*envoltoria,
                           0.65*math.sin(t*4*math.pi)*envoltoria)
+        mineral_r1 = getattr(self.parentWidget(), "_m1r1_visual_ativo", False)
+        if mineral_r1 and self._combo == 0:
+            # Moldura de repouso: nao acende nos, nao altera combo nem feixe.
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor(145, 145, 145, 60) if mon else QColor(94, 171, 192, 65), 0.8, Qt.DotLine))
+            painter.drawEllipse(QPointF(58, 51), 48, 48)
+            painter.setPen(QPen(QColor(145, 145, 145, 118) if mon else QColor(110, 159, 179, 118), 1.0))
+            for u, v in self._ARESTAS:
+                x1, y1 = self._NOS[u]
+                x2, y2 = self._NOS[v]
+                painter.drawLine(QPointF(x1, y1), QPointF(x2, y2))
         self._b26r8_pintar_simbolo(painter,self._combo,mon,
                                    self._intensidade,impacto,
                                    self._b26_marco_ativo)
@@ -47089,9 +47820,10 @@ class _ConstelacaoSinapticaB26(QWidget):
                        else QColor(232,232,232,218))
         painter.drawText(QRectF(150,19,115,21),
                          Qt.AlignLeft|Qt.AlignVCenter,"COMBO")
-        font=QFont("Bahnschrift",25,QFont.DemiBold)
+        font=QFont("Bahnschrift",29 if mineral_r1 and not nivel else 25,QFont.DemiBold)
         painter.setFont(font)
-        painter.setPen(QColor(*cor,a(247) if nivel else 174))
+        painter.setPen((QColor(196, 196, 196, 230) if mon else QColor(185, 211, 224, 240))
+                       if mineral_r1 and not nivel else QColor(*cor,a(247) if nivel else 174))
         painter.save()
         fator=self._b26_pulso_escala(t,self._b26_marco_ativo)
         painter.translate(181.0,62.0)
@@ -58041,6 +58773,19 @@ class JanelaResolverQuestoes(QDialog):
         # Primeira abertura permanece 100% compativel com o B16 R3: tres
         # efeitos desligados e valores visuais originais.
         self._b17_preferencias = QSettings("VighnaStudy", "LeituraNeural")
+        # VighnaTypography M1: preferencias exclusivamente visuais, sem banco.
+        from ui.typography_m1 import ReadingLabel, available_families, load_preferences
+        self._typography_label_class = ReadingLabel
+        self._typography_families = available_families()
+        self._typography_pref = load_preferences(self._b17_preferencias, self._typography_families)
+        self._typography_dark = False
+        self._typography_dialog_open = False
+        # Preferencia estritamente visual; nenhum dado academico e alterado.
+        try:
+            self._m1_bateria_mineral = self._b17_preferencias.value(
+                "bateria_m1_visual_mineral", True, type=bool)
+        except (ValueError, TypeError):
+            self._m1_bateria_mineral = True
         self._b17_intensidade_halo = self._b17_ler_numero("halo_intensidade", 100, 25, 150)
         self._b17_tamanho_halo = self._b17_ler_numero("halo_tamanho", 58, 32, 96)
         self._b17_intensidade_linha = self._b17_ler_numero("linha_intensidade", 100, 25, 175)
@@ -58266,6 +59011,7 @@ class JanelaResolverQuestoes(QDialog):
         self._sessao_resumo_empilhado = None
 
         self.sessao_indicadores = QWidget(self.sessao_overview)
+        self.sessao_indicadores.setObjectName("questionSessionMetricsM3R1")
         metricas = QHBoxLayout(self.sessao_indicadores)
         self._b12_rotulos_metricas = []
         metricas.setContentsMargins(0, 0, 0, 0)
@@ -58274,6 +59020,7 @@ class JanelaResolverQuestoes(QDialog):
         def metrica(titulo_texto, papel="neutral"):
             frame = QFrame(self.sessao_indicadores)
             frame.setObjectName("questionSessionMiniStat")
+            frame.setProperty("metricRole", papel)
             frame_layout = QHBoxLayout(frame)
             frame_layout.setContentsMargins(5, 2, 5, 2)
             frame_layout.setSpacing(4)
@@ -58302,6 +59049,7 @@ class JanelaResolverQuestoes(QDialog):
             self.stat_erros.setText("—")
 
         self.sessao_status_widget = QWidget(self.sessao_overview)
+        self.sessao_status_widget.setObjectName("questionSessionStatusM2")
         status_layout = QHBoxLayout(self.sessao_status_widget)
         status_layout.setContentsMargins(0, 0, 0, 0)
         status_layout.setSpacing(10)
@@ -58332,6 +59080,9 @@ class JanelaResolverQuestoes(QDialog):
         self.sessao_progresso.setValue(0)
         self.sessao_progresso.setTextVisible(False)
         self.sessao_progresso.hide()
+        self.sessao_progresso.setToolTip("Posição percorrida na fila da sessão; não é percentual de acertos.")
+        self.sessao_progresso.setAccessibleName("Posição percorrida na fila da sessão")
+        overview_layout.addWidget(self.sessao_progresso)
         linha_resumo_compacto = QHBoxLayout()
         linha_resumo_compacto.setContentsMargins(0, 0, 0, 0)
         linha_resumo_compacto.setSpacing(0)
@@ -58605,8 +59356,8 @@ class JanelaResolverQuestoes(QDialog):
         # A paleta permanece fixa abaixo do progresso da sessão.
         enunciado_layout.addWidget(self.cabecalho_questao)
 
-        self.questao_enunciado = QLabel(
-            ""
+        self.questao_enunciado = self._typography_label_class(
+            "", preferences=self._typography_pref, dark=self._typography_dark
         )
         self.questao_enunciado.setObjectName(
             "questionSolverStatement"
@@ -58665,7 +59416,9 @@ class JanelaResolverQuestoes(QDialog):
         self.revisao_resultado = QLabel(self.revisao_feedback)
         self.revisao_resultado.setWordWrap(True)
         self.revisao_resultado.setObjectName("questionSolverFeedbackTitle")
-        self.revisao_explicacao = QLabel(self.revisao_feedback)
+        self.revisao_explicacao = self._typography_label_class(
+            "", self.revisao_feedback, preferences=self._typography_pref,
+            dark=self._typography_dark)
         self.revisao_explicacao.setObjectName("questionSolverExplanation")
         self.revisao_explicacao.setWordWrap(True)
         self.revisao_explicacao.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -58872,6 +59625,9 @@ class JanelaResolverQuestoes(QDialog):
         self.acao_menu_ajustes_b17 = self.menu_opcoes_topo.addAction(
             "Ajustar Leitura Neural…")
         self.acao_menu_ajustes_b17.triggered.connect(self._b17_abrir_ajustes)
+        self.acao_menu_tipografia_m1 = self.menu_opcoes_topo.addAction(
+            "Tipografia de leitura…")
+        self.acao_menu_tipografia_m1.triggered.connect(self._typography_m1_dialog)
         self.menu_opcoes_topo.addSeparator()
         self.acao_menu_efeito_acerto_b22 = self.menu_opcoes_topo.addAction(
             "Transferência neural ao acertar")
@@ -59076,6 +59832,7 @@ class JanelaResolverQuestoes(QDialog):
 
         _b39_agrupar(
             self.menu_b39_leitura,
+            self.acao_menu_tipografia_m1,
             self.acao_menu_leitura_pb,
             self.acao_menu_cor_alternativas_b18,
             self.acao_menu_halo_b15,
@@ -59144,6 +59901,14 @@ class JanelaResolverQuestoes(QDialog):
             "Sons originais, aplausos, torcida e volumes")
         self.menu_b39_brasao.menuAction().setToolTip(
             "Energia etérea do brasão")
+        self.menu_b39_leitura.addSeparator()
+        self.acao_menu_bateria_m1_mineral = self.menu_b39_leitura.addAction(
+            "Visual mineral (desmarque para o cinematográfico)")
+        self.acao_menu_bateria_m1_mineral.setCheckable(True)
+        self.acao_menu_bateria_m1_mineral.setChecked(self._m1_bateria_mineral)
+        self.acao_menu_bateria_m1_mineral.setEnabled(
+            normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista")
+        self.acao_menu_bateria_m1_mineral.toggled.connect(self._m1_alternar_visual_mineral)
         self.menu_opcoes_topo.aboutToShow.connect(self.atualizar_menu_opcoes_topo)
         self.botao_opcoes.setMenu(self.menu_opcoes_topo)
 
@@ -59215,8 +59980,8 @@ class JanelaResolverQuestoes(QDialog):
             Qt.AlignVCenter
         )
 
-        self.feedback_explicacao = QLabel(
-            ""
+        self.feedback_explicacao = self._typography_label_class(
+            "", preferences=self._typography_pref, dark=self._typography_dark
         )
         self.feedback_explicacao.setObjectName(
             "questionSolverExplanation"
@@ -59795,6 +60560,41 @@ class JanelaResolverQuestoes(QDialog):
             "combo_constelacao_intensidade", self._b26_constelacao_intensidade)
         self._b17_preferencias.sync()
 
+    def _typography_m1_apply(self):
+        nomes = {"questionSolverStatement", "questionSolverAlternativeText",
+                 "questionSolverExplanation"}
+        for label in self.findChildren(self._typography_label_class):
+            if label.objectName() in nomes:
+                label.set_preferences(self._typography_pref, self._typography_dark)
+        self._b16_cache_metricas = None
+
+    def _typography_m1_dialog(self):
+        # Protege marcas manuscritas ja posicionadas sobre a geometria antiga.
+        if (self._pausa_relogio is not None or self._editando_alternativas
+                or self._editando_explicacao):
+            return
+        from ui.typography_m1 import choose_preferences, save_preferences
+        self._typography_dialog_open = True
+        try:
+            if self.caneta_estudo.tracos or self.caneta_estudo.historico:
+                QMessageBox.information(
+                    self, "Tipografia de leitura",
+                    "Esta questão tem marcações da caneta. Ajuste a tipografia em "
+                    "uma questão sem anotações para preservar a posição dos traços.")
+                return
+            pref = choose_preferences(self, self._typography_pref,
+                                      self._typography_families, self._typography_dark)
+            if pref is not None and pref != self._typography_pref:
+                self._typography_pref = pref
+                self._b16_ocultar_linha()
+                self._b15_ocultar_halo()
+                self._typography_m1_apply()
+                save_preferences(self._b17_preferencias, pref)
+                self._b05_layout_conteudo.invalidate()
+                self.caneta_estudo.atualizar_alvos()
+        finally:
+            self._typography_dialog_open = False
+
     def _b17_abrir_ajustes(self):
         """Dialogo local PySide6: slider acessivel, sem mudar fluxo de questoes."""
         dialogo = QDialog(self)
@@ -59949,6 +60749,8 @@ class JanelaResolverQuestoes(QDialog):
             return
         arte.setGeometry(self.rect())
         arte.show()
+        if getattr(self, "_m1_bateria_mineral", False):
+            arte.update()
         # A ordem é deliberada: a arte fica acima do fundo original, mas
         # abaixo do cabeçalho, caneta, cartões, Constelação e demais controles.
         arte.lower()
@@ -60151,7 +60953,9 @@ class JanelaResolverQuestoes(QDialog):
             return
         self._m07_sincronizar_perfil_auditado()
         marco = getattr(self, "_m07_marco_brasao", None)
-        area = self._m07_area_brasao(self.width(), topo, fundo, area_constelacao)
+        plano = getattr(self, "_m1r1_plano_hud", None)
+        area = (plano["brasao"] if plano else
+                self._m07_area_brasao(self.width(), topo, fundo, area_constelacao))
         if marco not in _PERFIL_BRASOES_M04 or area is None:
             icone.hide()
             energia = getattr(self, "_m32_energia", None)
@@ -60184,6 +60988,39 @@ class JanelaResolverQuestoes(QDialog):
                     energia.hide()
             else:
                 energia.hide()
+        if getattr(self, "_m1r1_visual_ativo", False):
+            # Cópia derivada: suaviza apenas os limites do recorte já existente.
+            # Mantém PNG original, mérito e cache cinematográfico intactos.
+            chave_m2 = (marco, area[2])
+            cache_m2 = getattr(self, "_m2_brasoes_suaves", None)
+            if cache_m2 is None:
+                cache_m2 = self._m2_brasoes_suaves = {}
+            if chave_m2 not in cache_m2:
+                imagem_m2 = pixmap.toImage().convertToFormat(QImage.Format_ARGB32_Premultiplied)
+                suavizar = QPainter(imagem_m2)
+                try:
+                    suavizar.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+                    for eixo, tamanho in ((0, imagem_m2.width()), (1, imagem_m2.height())):
+                        margem = min(0.20, 16.0 / max(1, tamanho))
+                        mascara = QLinearGradient(0, 0, tamanho if eixo == 0 else 0,
+                                                   tamanho if eixo == 1 else 0)
+                        for pos, alpha in ((0.0, 0), (margem, 255), (1.0-margem, 255), (1.0, 0)):
+                            mascara.setColorAt(pos, QColor(255, 255, 255, alpha))
+                        suavizar.fillRect(imagem_m2.rect(), QBrush(mascara))
+                    # Atenua os cantos do recorte quadrado sem alterar a
+                    # imagem original, a insígnia central ou a camada de energia.
+                    iw, ih = imagem_m2.width(), imagem_m2.height()
+                    mascara_radial = QRadialGradient(QPointF(iw / 2.0, ih / 2.0),
+                                                      max(1.0, min(iw, ih) * 0.71))
+                    for pos, alpha in ((0.0, 255), (0.60, 255), (1.0, 0)):
+                        mascara_radial.setColorAt(pos, QColor(255, 255, 255, alpha))
+                    suavizar.fillRect(imagem_m2.rect(), QBrush(mascara_radial))
+                finally:
+                    suavizar.end()
+                if len(cache_m2) >= 32:
+                    cache_m2.clear()
+                cache_m2[chave_m2] = QPixmap.fromImage(imagem_m2)
+            pixmap = cache_m2[chave_m2]
         icone.setGeometry(*area)
         icone.setPixmap(pixmap)
         icone.show()
@@ -60191,6 +61028,117 @@ class JanelaResolverQuestoes(QDialog):
         pausa = getattr(self, "_pausa_overlay", None)
         if pausa is not None and pausa.isVisible():
             pausa.raise_()
+
+    @staticmethod
+    def _m1r1_geometria_hud(esquerda, topo, fundo, inicio_caneta):
+        """Faixas sem intersecao, usando apenas a geometria real do dialogo."""
+        esquerda, topo, fundo, inicio_caneta = map(int, (esquerda, topo, fundo, inicio_caneta))
+        altura = fundo - topo
+        if altura < 105 or inicio_caneta - esquerda < 650:
+            return None
+        ch = min(112, altura - 10)
+        cw = min(265, round(ch * 265 / 112))
+        cx = inicio_caneta - cw - 24
+        cy = topo + (altura - ch) // 2
+        lado = min(110, altura - 14)
+        bx = esquerda + 18
+        by = topo + (altura - lado) // 2
+        px = bx + lado + 22
+        pw = cx - px - 14
+        if pw < 220:
+            return None
+        return {"brasao": (bx, by, lado, lado),
+                "progresso": (px, topo + 6, pw, altura - 12),
+                "combo": (cx, cy, cw, ch), "caneta_x": inicio_caneta}
+
+    def _m1r1_mover_progresso(self, plano):
+        """Move os mesmos widgets Qt; nenhuma nova contagem ou conexao."""
+        painel = getattr(self, "_m1r1_painel_progresso", None)
+        ativo = plano is not None
+        mudou = ativo != bool(getattr(self, "_m1r1_progresso_deslocado", False))
+        if ativo and painel is None:
+            painel = QWidget(self)
+            painel.setObjectName("questionSessionMineralProgressR1")
+            painel.setAttribute(Qt.WA_StyledBackground, True)
+            painel.setFocusPolicy(Qt.NoFocus)
+            painel.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            lay = QVBoxLayout(painel)
+            lay.setContentsMargins(10, 6, 10, 6)
+            lay.setSpacing(4)
+            titulo = QLabel("PROGRESSÃO DA SESSÃO", painel)
+            titulo.setObjectName("questionSessionMineralProgressTitleR1")
+            lay.addStretch(1)
+            lay.addWidget(titulo)
+            self._m1r1_painel_progresso = painel
+        if mudou:
+            self._m1r1_progresso_deslocado = ativo
+            status = self.sessao_status_widget
+            barra = self.sessao_progresso
+            if ativo:
+                self.sessao_resumo_layout.removeWidget(status)
+                self.sessao_overview.layout().removeWidget(barra)
+                status.setParent(painel)
+                barra.setParent(painel)
+                status.layout().setDirection(QBoxLayout.TopToBottom)
+                status.layout().setSpacing(3)
+                self.sessao_progresso_texto.setWordWrap(True)
+                self.sessao_ciclo_texto.setWordWrap(True)
+                painel.layout().addWidget(status)
+                painel.layout().addWidget(barra)
+                painel.layout().addStretch(1)
+            else:
+                painel.layout().removeWidget(status)
+                painel.layout().removeWidget(barra)
+                # Retira o stretch inferior, preservando o titulo e o superior.
+                painel.layout().takeAt(painel.layout().count() - 1)
+                status.setParent(self.sessao_overview)
+                barra.setParent(self.sessao_overview)
+                status.layout().setDirection(QBoxLayout.LeftToRight)
+                status.layout().setSpacing(10)
+                self.sessao_progresso_texto.setWordWrap(False)
+                self.sessao_ciclo_texto.setWordWrap(False)
+                self.sessao_resumo_layout.addWidget(status)
+                self.sessao_overview.layout().addWidget(barra)
+                painel.hide()
+            status.show()
+            barra.setVisible(bool(getattr(self, "_m1_bateria_mineral", False)) and bool(getattr(self, "_m1r1_visual_ativo", False)))
+            # Mantem os QLabels originais, inclusive o destino do feixe de acerto.
+            for rotulo, _ in self._b12_rotulos_metricas:
+                ml = rotulo.parentWidget().layout()
+                ml.setDirection(QBoxLayout.TopToBottom if ativo else QBoxLayout.LeftToRight)
+                ml.setSpacing(1 if ativo else 4)
+            self.sessao_overview.updateGeometry()
+            self.cabecalho_sessao.updateGeometry()
+        # M2: dimensionamento apenas no HUD mineral amplo. Reserva espaco
+        # para todos os controles existentes, inclusive o Modo Foco.
+        largura_card = 0
+        if ativo:
+            cab = self._b12_layout_cabecalho
+            margens = cab.contentsMargins()
+            usados = margens.left() + margens.right()
+            itens = 0
+            for i in range(cab.count()):
+                item = cab.itemAt(i)
+                if item.widget() is self.sessao_overview or item.isEmpty():
+                    continue
+                usados += item.sizeHint().width()
+                itens += 1
+            livres = self.cabecalho_sessao.width() - usados - max(0, cab.spacing()) * (itens + 1) - 24
+            # 4 cartoes, 18 px de separadores e margens do overview.
+            largura_card = max(0, min(116, (livres - 40) // 4))
+            if largura_card < 76:
+                largura_card = 0
+        for rotulo, _ in self._b12_rotulos_metricas:
+            card = rotulo.parentWidget()
+            if card.minimumWidth() != largura_card:
+                card.setMinimumWidth(largura_card)
+        if ativo:
+            painel.setGeometry(*plano["progresso"])
+            painel.show()
+            painel.raise_()
+        if mudou:
+            # Uma segunda passagem apos o Qt acomodar a altura do cabecalho.
+            self._b26_solicitar_layout_constelacao()
 
     def _b26_posicionar_constelacao(self):
         self._b26_layout_constelacao_pendente = False
@@ -60214,8 +61162,21 @@ class JanelaResolverQuestoes(QDialog):
         # Restaura o layout B31: a Constelação e o brasão flutuam sobre
         # a faixa B12 original, sem criar reserva vertical adicional.
         fundo_constelacao = fundo
-        area = self._b26_calcular_area_constelacao(
-            self.width(), topo, fundo_constelacao, inicio_caneta)
+        plano = None
+        if (getattr(self, "_m1_bateria_mineral", False)
+                and getattr(self, "_m1r1_visual_ativo", False)
+                and getattr(self, "_b12_hud_no_cabecalho", False)
+                and self.width() >= (1470 if self.modo_simulado else 1200)
+                and not self.foco_painel.isVisible()):
+            plano = self._m1r1_geometria_hud(
+                self.cabecalho_sessao.geometry().left(), topo, fundo, inicio_caneta)
+        self._m1r1_plano_hud = plano
+        self._m1r1_mover_progresso(plano)
+        area = (plano["combo"] if plano else self._b26_calcular_area_constelacao(
+            self.width(), topo, fundo_constelacao, inicio_caneta))
+        arte = getattr(self, "_b26_nicho_fundo", None)
+        if plano is not None and arte is not None:
+            arte.update()
         # A conquista global é independente do combo e do feedback de simulado.
         self._m07_posicionar_brasao(area, topo, fundo)
         sem_feedback = self.modo_simulado and not self.feedback_imediato
@@ -60231,8 +61192,8 @@ class JanelaResolverQuestoes(QDialog):
         # Não deslocar `area` antes de posicionar a insígnia: ambos usam
         # a mesma referência, mas o brasão deve permanecer exatamente onde está.
         # Deixar 3 px de respiro antes do painel de enunciado em janelas menores.
-        delta_y_constelacao = min(
-            5, max(0, int(fundo_constelacao) - (int(area[1]) + int(area[3])) - 3))
+        delta_y_constelacao = (0 if plano else min(
+            5, max(0, int(fundo_constelacao) - (int(area[1]) + int(area[3])) - 3)))
         widget.setGeometry(
             int(area[0]), int(area[1]) + delta_y_constelacao,
             int(area[2]), int(area[3]))
@@ -60915,6 +61876,21 @@ class JanelaResolverQuestoes(QDialog):
             if area_texto.isEmpty() or not area_texto.contains(cursor_janela):
                 self._b16_ocultar_linha()
                 return
+            # M1: o guia segue as linhas reais da tipografia configurada.
+            # O modo Original ainda percorre a metrica B16 existente.
+            if isinstance(rotulo, self._typography_label_class):
+                linha_m1 = rotulo.reading_line_rect(local.y(), indice_forcado)
+                if linha_m1 is not None:
+                    faixa_m1 = linha_m1.translated(pos_original).intersected(area_texto)
+                    if faixa_m1.isEmpty():
+                        self._b16_ocultar_linha()
+                        return
+                    if faixa.geometry() != faixa_m1:
+                        faixa.setGeometry(faixa_m1)
+                    if not faixa.isVisible():
+                        faixa.show()
+                    faixa.raise_()
+                    return
             # A fonte e a largura so mudam em nova questao/redimensionamento.
             # Evitar medir o texto inteiro a cada pixel de movimento do mouse.
             chave = (rotulo, rotulo.width(), rotulo.text(), rotulo.font().toString())
@@ -61014,6 +61990,8 @@ class JanelaResolverQuestoes(QDialog):
         globais custosos a cada questão.
         """
         tema = normalizar_tema(obter_configuracao_texto("tema_interface", "claro"))
+        mineral = tema == "futurista" and getattr(self, "_m1_bateria_mineral", False)
+        self._m1r1_visual_ativo = mineral
         cores_por_tema = {
             "futurista": {
                 "canvas": "#070F19", "surface": "#111E2E", "surface2": "#16283A",
@@ -61091,6 +62069,19 @@ class JanelaResolverQuestoes(QDialog):
                 "end_border": "#B49269",
                 "end_text": "#E4F2FA",
                 "end_hover": "rgba(46, 55, 70, 250)",
+            })
+        if mineral:
+            c.update({
+                "canvas": "#091421", "surface": "#102331", "surface2": "#142938",
+                "surface_overview": "#0C1C29", "surface_statement": "#102331",
+                "surface_alternative": "#132634", "surface_feedback": "#102331",
+                "alternative_hover": "#1B3543", "hover": "#1B3543",
+                "border": "#294452", "muted": "#B0C2D0", "text": "#E5EFF5",
+                "accent": "#5EABC0", "accent_soft": "#193A43",
+                "badge": "#1B3442", "track": "#294452",
+                "success": "#A8E9D6", "danger": "#EFA59B",
+                "correct": "#17332F", "correct_border": "#518C8C",
+                "incorrect": "#30262D", "incorrect_border": "#AE797D",
             })
         qss = r"""
         QDialog#questionSolverDialog { background-color: __canvas__; color: __text__; }
@@ -61387,6 +62378,107 @@ class JanelaResolverQuestoes(QDialog):
             height: 0px; border: none; background: transparent;
         }
             """
+        if mineral:
+            # Regras locais, posteriores aos acabamentos cinematograficos B04/B05.
+            qss += r"""
+            QFrame#questionSessionModernHeader {
+                background-color: #102331; border: 1px solid #294452; border-radius: 8px;
+            }
+            QFrame#questionSessionOverviewCard {
+                background: transparent; border: none; border-radius: 0;
+            }
+            QWidget#questionSessionMetricsM3R1 { background: transparent; border: none; }
+            /* O fundo nos intervalos e cantos e identico ao painel do cabecalho.
+               Todas as bordas tem a mesma espessura; sem juncoes 2px/1px. */
+            QFrame#questionSessionModernHeader QFrame#questionSessionOverviewCard,
+            QFrame#questionSessionModernHeader QWidget#questionSessionMetricsM3R1 {
+                background-color: #102331; border: none; border-radius: 0;
+            }
+            QLabel#questionSessionMiniValue { font-size: 20px; color: #B0C2D0; background: transparent; border: none; }
+            QLabel#questionSessionMiniLabel { font-size: 11px; color: #B0C2D0; background: transparent; border: none; }
+            QFrame#questionSessionMiniStat { background-color: #132735; border: 1px solid #294452; border-radius: 6px; border-top-color: #5EABC0; }
+            QFrame#questionSessionMiniStat[metricRole="success"] { border-top-color: #A8E9D6; }
+            QFrame#questionSessionMiniStat[metricRole="danger"] { border-top-color: #EFA59B; }
+            QFrame#questionSessionMiniStat[metricRole="warning"] { border-top-color: #A5A3D3; }
+            /* A linha de encaixe pertencia ao dock cinematografico. Mantem
+               a geometria e os controles, ocultando somente a tinta mineral. */
+            QFrame#questionSolverInkDockEdgeB10 { background-color: transparent; border: none; }
+            QWidget#questionSessionMineralProgressR1,
+            QWidget#questionSessionMineralProgressR1 QWidget#questionSessionStatusM2,
+            QWidget#questionSessionMineralProgressR1 QLabel#questionSessionProgressText,
+            QWidget#questionSessionMineralProgressR1 QLabel#questionSessionCycleText { background: transparent; border: none; }
+            /* M2: somente apresentacao; propriedades de estado ja existentes. */
+            QFrame#questionSolverAlternative { background-color: #102331; border: 1px solid #294452; border-radius: 8px; }
+            QFrame#questionSolverAlternative[answerState="normal"][selectionState="normal"]:hover { background: #182F3D; border-color: #526C7F; }
+            QFrame#questionSolverAlternative[answerState="normal"][selectionState="selected"] { background: #16303E; border: 1px solid #5EABC0; border-left: 4px solid #5EABC0; }
+            QFrame#questionSolverAlternative[answerState="normal"][keyboardFocus="true"] { border: 1px dashed #87A6BA; }
+            QFrame#questionSolverAlternative[answerState="normal"][keyboardFocus="true"][selectionState="selected"] { border: 1px dashed #A8D2DD; border-left: 4px solid #5EABC0; }
+            QFrame#questionSolverAlternative[answerState="normal"][eliminated="true"][selectionState="normal"] { background: #0D1E29; }
+            QLabel#questionSolverAlternativeText[eliminated="true"] { color: #9DB0BF; }
+            QFrame#questionSolverAlternative[answerState="correta"] { background: #17332F; border: 1px solid #79BAA9; border-left: 4px solid #A8E9D6; }
+            QFrame#questionSolverAlternative[answerState="errada"] { background: #30262D; border: 1px solid #AE797D; border-left: 4px solid #EFA59B; }
+            QRadioButton#questionSolverRadio, QLabel#questionSolverRadio { background: #183642; color: #DCE8EF; border: 1px solid #35505D; border-radius: 6px; }
+            QRadioButton#questionSolverRadio:checked { background: #225367; border-color: #5EABC0; color: #E5EFF5; }
+            QRadioButton#questionSolverRadio:disabled { color: #B0C2D0; }
+            QToolButton#questionSolverEliminateButton:checked { color: #E5C88E; background: #23313A; }
+            QFrame#questionSolverFeedback { background: #102331; border: 1px solid #35505D; border-radius: 8px; }
+            QFrame#questionSolverFeedback[resultState="correta"] { border: 1px solid #79BAA9; border-left: 4px solid #A8E9D6; }
+            QFrame#questionSolverFeedback[resultState="errada"] { border: 1px solid #AE797D; border-left: 4px solid #EFA59B; }
+            QLabel#questionSolverFeedbackTitle { color: #E5EFF5; font-size: 17px; font-weight: 700; background: #142938; border: none; border-radius: 5px; padding: 8px 10px; }
+            QLabel#questionSolverExplanationTitle { color: #87B4D1; font-size: 13px; font-weight: 700; background: transparent; border: none; }
+            QLabel#questionSolverExplanation { color: #E5EFF5; font-size: 14px; background: transparent; border: none; padding: 3px 1px; }
+            QToolButton#questionSolverExplanationEditButton { background: #142938; border: 1px solid #35505D; border-radius: 5px; color: #B0C2D0; }
+            QToolButton#questionSolverExplanationEditButton:hover { border-color: #5EABC0; background: #193A43; }
+            QTextEdit#questionSolverExplanationEditor { background: #0C1C29; color: #E5EFF5; border: 1px solid #35505D; border-radius: 6px; }
+
+            QLabel#questionSessionMineralProgressTitleR1 { color: #87A6BA; font-size: 10px; font-weight: 700; background: transparent; }
+            QWidget#questionSessionMineralProgressR1 QLabel#questionSessionProgressText { font-size: 20px; color: #E5EFF5; }
+            QWidget#questionSessionMineralProgressR1 QLabel#questionSessionCycleText { font-size: 12px; color: #B0C2D0; }
+            QWidget#questionSessionMineralProgressR1 QProgressBar#questionSessionProgress { background-color: #294452; min-height: 6px; max-height: 6px; border-radius: 3px; }
+            QWidget#questionSessionMineralProgressR1 QProgressBar#questionSessionProgress::chunk { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #5EABC0, stop:1 #87B4D1); border-radius: 3px; }
+            QLabel#questionSessionMiniValue[metricRole="success"] { color: #A8E9D6; }
+            QLabel#questionSessionMiniValue[metricRole="danger"] { color: #EFA59B; }
+            QLabel#questionSessionMiniValue[metricRole="warning"] { color: #A5A3D3; }
+            QLabel#questionSolverDiscipline { color: #87B4D1; }
+            QLabel#questionSolverMeta { color: #B0C2D0; }
+            QFrame#questionSessionActionPanel {
+                background-color: #102331; border: 1px solid #294452; border-radius: 8px;
+            }
+            QPushButton#subtleButton[sessionNavigation="true"],
+            QPushButton#questionSessionFocusButton,
+            QPushButton#questionSessionPauseButton,
+            QPushButton#questionSessionEndButton {
+                background-color: #142938; border: 1px solid #35505D; border-radius: 6px;
+            }
+            QPushButton#questionSessionEndButton { border-color: #8F8060; }
+            QPushButton#subtleButton[sessionNavigation="true"]:hover,
+            QPushButton#questionSessionFocusButton:hover,
+            QPushButton#questionSessionPauseButton:hover,
+            QPushButton#questionSessionEndButton:hover {
+                background-color: #1B3543; border-color: #5EABC0;
+            }
+            QFrame#questionSessionActionPanel QPushButton#primaryButton {
+                background-color: #193A43; color: #A8E9D6; border: 1px solid #518C8C;
+                border-radius: 7px;
+            }
+            QFrame#questionSessionActionPanel QPushButton#primaryButton:hover {
+                background-color: #24505A; color: #E5EFF5;
+            }
+            QFrame#questionSessionActionPanel QPushButton#primaryButton:pressed {
+                background-color: #122C36;
+            }
+            QFrame#questionSessionActionPanel QPushButton#primaryButton:focus {
+                border: 2px solid #E5C88E;
+            }
+            QFrame#questionSessionActionPanel QPushButton#primaryButton:disabled {
+                background-color: #24313C; border: 1px solid #35505D; color: #87A6BA;
+            }
+            QPushButton#questionSessionSkipButton {
+                background-color: #142938; border-color: #35505D; border-radius: 7px;
+            }
+            QScrollArea#questionSolverScroll QScrollBar:vertical { background-color: #0C1C29; }
+            QScrollArea#questionSolverScroll QScrollBar::handle:vertical { background-color: #35505D; }
+            """
         for chave, valor in c.items():
             qss = qss.replace("__" + chave + "__", valor)
         if getattr(self, "_b14_modo_pb", False):
@@ -61397,6 +62489,19 @@ class JanelaResolverQuestoes(QDialog):
                 qss += self._b18_css_tinta_alternativas(
                     tema, c, self._b18_cor_intensidade)
         self.setStyleSheet(qss)
+        self._typography_dark = ("pb" if tema != "claro" and self._b14_modo_pb
+                                 else tema != "claro")
+        self._typography_m1_apply()
+        # M1R2: acabamento nativo e restrito a arvore de Opcoes.
+        from ui.session_options_m1r2 import apply_menu_style
+        apply_menu_style(self, tema)
+        for painel_feedback, margens_originais, espaco_original in (
+                (self.feedback, (13, 10, 13, 10), 4),
+                (self.revisao_feedback, (14, 12, 14, 12), 6)):
+            layout_feedback = painel_feedback.layout()
+            layout_feedback.setContentsMargins(*( (16, 13, 16, 13) if mineral else margens_originais))
+            layout_feedback.setSpacing(9 if mineral else espaco_original)
+        self.sessao_progresso.setVisible(mineral)
         if tema == "futurista":
             # A faixa possui QSS local próprio. Aplicar o acabamento diretamente
             # nela, após sua construção, garante a precedência correta.
@@ -61470,9 +62575,38 @@ class JanelaResolverQuestoes(QDialog):
                     background: #41556F; border-radius: 3px; min-width: 28px;
                 }
                 """
+                if mineral:
+                    estilo_caneta += r"""
+                    QFrame#questionStudyInkFloatingTools {
+                        background-color: #0C1C29; border: 1px solid #35505D; border-radius: 7px;
+                    }
+                    QToolButton#questionStudyInkReadMode:checked,
+                    QToolButton#questionStudyInkTool:checked {
+                        background: #193A43; border-color: #5EABC0;
+                    }
+                    QToolButton#questionStudyInkReadMode:hover,
+                    QToolButton#questionStudyInkTool:hover,
+                    QToolButton#questionStudyInkColor:hover,
+                    QToolButton#questionStudyInkWidth:hover { background: #1B3543; }
+                    """
                 if getattr(self, "_b14_modo_pb", False):
                     estilo_caneta = self._b14_converter_qss_para_pb(estilo_caneta)
                 faixa.setStyleSheet(estilo_caneta)
+        # Aplica tambem na troca de tema sem depender de resize.
+        self._ajustar_ergonomia_bateria(self.width(), self.height())
+
+    def _m1_alternar_visual_mineral(self, ativo):
+        """Troca de aparencia imediata; os mesmos widgets e estados continuam vivos."""
+        self._m1_bateria_mineral = bool(ativo)
+        if not ativo:
+            self._m1r1_plano_hud = None
+            self._m1r1_mover_progresso(None)
+        self._b17_preferencias.setValue("bateria_m1_visual_mineral", self._m1_bateria_mineral)
+        self._aplicar_visual_moderno_resolvedor()
+        arte = getattr(self, "_b26_nicho_fundo", None)
+        if arte is not None:
+            arte.update()
+        self._b26_solicitar_layout_constelacao()
 
     def _localizar_janela_principal(self):
         """Localiza a janela principal sem recriar vínculo Qt de propriedade."""
@@ -62142,11 +63276,12 @@ class JanelaResolverQuestoes(QDialog):
             self.sessao_resumo_layout.setDirection(
                 QBoxLayout.TopToBottom if empilhar else QBoxLayout.LeftToRight
             )
-            self.sessao_resumo_layout.setAlignment(
-                self.sessao_status_widget, Qt.AlignLeft | Qt.AlignVCenter
-            )
+            if not getattr(self, "_m1r1_progresso_deslocado", False):
+                self.sessao_resumo_layout.setAlignment(
+                    self.sessao_status_widget, Qt.AlignLeft | Qt.AlignVCenter
+                )
+                self.sessao_resumo_layout.setStretch(1, 0)
             self.sessao_resumo_layout.setSpacing(3 if empilhar else 9)
-            self.sessao_resumo_layout.setStretch(1, 0)
         # Em 820 px o HUD fica na linha inferior e rótulos abreviados
         # poupam largura. Os nomes integrais permanecem no tooltip.
         abreviacoes = {"Respondidas": "Resp.", "Acertos": "Acertos",
@@ -62171,6 +63306,19 @@ class JanelaResolverQuestoes(QDialog):
         # Corrige a regressão M36: altura cenográfica original B12.
         # O zoom da insígnia é flutuante e NUNCA altera a posição do texto.
         respiro = 34 if compacto else 61
+        # M3: desloca a faixa real pelo layout, devolvendo a mesma altura
+        # abaixo dela. Nao modifica a reserva total nem a area de questoes.
+        deslocamento_m3 = (18 if not compacto and largura >= 1200
+                            and not self.modo_simulado
+                            and getattr(self, "_m1r1_visual_ativo", False) else 0)
+        dock_m3 = getattr(self, "b10_aba_caneta", None)
+        if dock_m3 is None:
+            deslocamento_m3 = 0
+        respiro -= deslocamento_m3
+        if dock_m3 is not None and getattr(self, "_m3_dock_deslocamento", None) != deslocamento_m3:
+            dock_m3.layout().setContentsMargins(0, 0, 8, deslocamento_m3)
+            self._m3_dock_deslocamento = deslocamento_m3
+            self._b05_layout_raiz.invalidate()
         if getattr(self, "_m36_respiro_aplicado", None) != respiro:
             self._m36_respiro_aplicado = respiro
             if hasattr(self, "_b12_respiro_cenario"):
@@ -63179,7 +64327,8 @@ class JanelaResolverQuestoes(QDialog):
         radio.setFocus()
 
     def eventFilter(self, objeto, evento):
-        if getattr(self, '_vtime_painel_aberto', False):
+        if (getattr(self, '_vtime_painel_aberto', False)
+                or getattr(self, '_typography_dialog_open', False)):
             return super().eventFilter(objeto, evento)
         # B16R3: aguardar o fim do mouseReleaseEvent do rabisco antes de
         # reposicionar os guias. Um único singleShot(0), sem timer periódico;
@@ -63337,6 +64486,8 @@ class JanelaResolverQuestoes(QDialog):
         texto.setFont(
             fonte
         )
+        if isinstance(texto, self._typography_label_class):
+            texto.refresh_elimination()
 
         botao.setToolTip(
             (
@@ -63563,7 +64714,9 @@ class JanelaResolverQuestoes(QDialog):
             rotulo = QLabel(f"{letra}", frame)
             rotulo.setObjectName("questionSolverRadio")
             rotulo.setFixedWidth(28)
-            texto = QLabel(str(alternativa.get("texto") or ""), frame)
+            texto = self._typography_label_class(
+                str(alternativa.get("texto") or ""), frame,
+                preferences=self._typography_pref, dark=self._typography_dark)
             texto.setObjectName("questionSolverAlternativeText")
             texto.setWordWrap(True)
             texto.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -63933,11 +65086,9 @@ class JanelaResolverQuestoes(QDialog):
                 radio.setFixedWidth(106 if tipo_questao == "CERTO_ERRADO" else 30)
                 radio.setMinimumHeight(24)
 
-                texto = QLabel(
-                    alternativa[
-                        "texto"
-                    ],
-                    frame
+                texto = self._typography_label_class(
+                    alternativa["texto"], frame,
+                    preferences=self._typography_pref, dark=self._typography_dark
                 )
                 texto.setObjectName(
                     "questionSolverAlternativeText"
@@ -68914,790 +70065,441 @@ class JanelaResumoSessao(QDialog):
         )
 
 
+def _vighnareview_style(dialog):
+    """Local style only; never change the application's stylesheet."""
+    try:
+        tema = normalizar_tema(obter_configuracao_texto('tema_interface', 'claro'))
+    except Exception:
+        tema = 'futurista'
+    if tema == 'claro':
+        bg, card, field, edge, fg, muted, cyan, mint, gold, coral, hover = ('#f4f7fa','#ffffff','#eef3f7','#c7d5df','#183040','#526b7b','#137b95','#16776a','#8f651e','#ac4848','#e3f0f5')
+    elif tema == 'escuro':
+        bg, card, field, edge, fg, muted, cyan, mint, gold, coral, hover = ('#15191e','#20262e','#192028','#3b4651','#edf2f5','#aebbc5','#8fcde0','#9ad9ca','#e6c995','#e7a5a0','#293d46')
+    else:
+        bg, card, field, edge, fg, muted, cyan, mint, gold, coral, hover = ('#0b1521','#132633','#0e1d2a','#294858','#e8f0f5','#a4b9c8','#70c8db','#97dcc8','#e4c58e','#e4a39d','#19394a')
+    dialog.setObjectName('vighnaReviewDialog')
+    dialog.setStyleSheet(f'''
+        QDialog#vighnaReviewDialog {{ background:{bg}; color:{fg}; }}
+        QDialog#vighnaReviewDialog QLabel {{ color:{fg}; background:transparent; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="eyebrow"] {{ color:{cyan}; font-size:10pt; font-weight:600; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="title"] {{ font-size:19pt; font-weight:700; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="section"] {{ font-size:11pt; font-weight:600; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="muted"] {{ color:{muted}; font-size:9pt; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="value"] {{ color:{cyan}; font-size:19pt; font-weight:700; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="good"] {{ color:{mint}; font-size:19pt; font-weight:700; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="date"] {{ color:{gold}; font-size:16pt; font-weight:700; }}
+        QDialog#vighnaReviewDialog QLabel[rvRole="warning"] {{ color:{coral}; }}
+        QDialog#vighnaReviewDialog QFrame[rvCard="true"] {{ background:{card}; border:1px solid {edge}; border-radius:10px; }}
+        QDialog#vighnaReviewDialog QScrollArea {{ background:transparent; border:0; }}
+        QDialog#vighnaReviewDialog QWidget#rvScrollBody {{ background:{bg}; }}
+        QDialog#vighnaReviewDialog QSpinBox, QDialog#vighnaReviewDialog QDateEdit,
+        QDialog#vighnaReviewDialog QTextEdit {{ background:{field}; color:{fg}; border:1px solid {edge}; border-radius:6px; padding:5px; selection-background-color:{hover}; }}
+        QDialog#vighnaReviewDialog QSpinBox:focus, QDialog#vighnaReviewDialog QDateEdit:focus, QDialog#vighnaReviewDialog QTextEdit:focus {{ border:1px solid {cyan}; }}
+        QDialog#vighnaReviewDialog QPushButton {{ color:{fg}; background:{field}; border:1px solid {edge}; border-radius:7px; padding:7px 12px; min-height:19px; }}
+        QDialog#vighnaReviewDialog QPushButton:hover {{ background:{hover}; border-color:{cyan}; }}
+        QDialog#vighnaReviewDialog QPushButton:focus {{ border-color:{cyan}; }}
+        QDialog#vighnaReviewDialog QPushButton[rvPrimary="true"] {{ background:#116d86; color:#f0fbff; border-color:#248da6; font-weight:600; }}
+        QDialog#vighnaReviewDialog QPushButton[rvPrimary="true"]:hover {{ background:#19829b; }}
+        QDialog#vighnaReviewDialog QPushButton:disabled {{ color:{muted}; background:{bg}; border-color:{edge}; }}
+        QDialog#vighnaReviewDialog QCheckBox {{ color:{fg}; background:transparent; spacing:7px; }}
+        QDialog#vighnaReviewDialog QCheckBox::indicator:unchecked {{ width:15px; height:15px; border:1px solid {muted}; border-radius:3px; background:{field}; }}
+        QDialog#vighnaReviewDialog QTableWidget {{ background:{card}; alternate-background-color:{field}; color:{fg}; gridline-color:{edge}; border:1px solid {edge}; border-radius:6px; selection-background-color:{hover}; selection-color:{fg}; }}
+        QDialog#vighnaReviewDialog QTableWidget::item {{ padding:4px; border-bottom:1px solid {edge}; }}
+        QDialog#vighnaReviewDialog QTableWidget::item:hover {{ background:{hover}; }}
+        QDialog#vighnaReviewDialog QHeaderView::section {{ background:{field}; color:{muted}; border:0; border-bottom:1px solid {edge}; padding:8px 4px; font-weight:600; }}
+        QDialog#vighnaReviewDialog QScrollBar:vertical {{ background:{field}; width:9px; border:0; margin:0; }}
+        QDialog#vighnaReviewDialog QScrollBar::handle:vertical {{ background:{edge}; min-height:24px; border-radius:4px; }}
+        QDialog#vighnaReviewDialog QScrollBar::add-line:vertical, QDialog#vighnaReviewDialog QScrollBar::sub-line:vertical {{ height:0; }}
+        QDialog#vighnaReviewDialog QProgressBar {{ background:{edge}; border:0; border-radius:3px; text-align:center; }}
+        QDialog#vighnaReviewDialog QProgressBar::chunk {{ background:{cyan}; border-radius:3px; }}
+    ''')
+    return cyan, mint, gold, coral
+
+
+def _vighnareview_label(texto, role='muted'):
+    w = QLabel(texto)
+    w.setProperty('rvRole', role)
+    w.setWordWrap(True)
+    return w
+
+
+def _vighnareview_card():
+    card = QFrame()
+    card.setProperty('rvCard', True)
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(13, 10, 13, 10)
+    layout.setSpacing(5)
+    return card, layout
+
+
+class _ReviewSpinBoxR2(QSpinBox):
+    def __init__(self, cor, cor_desabilitada):
+        super().__init__()
+        self._rv_cor = QColor(cor)
+        self._rv_desabilitada = QColor(cor_desabilitada)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        from PySide6.QtWidgets import QStyleOptionSpinBox
+        opt = QStyleOptionSpinBox()
+        self.initStyleOption(opt)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        for control, direcao, habilitado in (
+                (QStyle.SC_SpinBoxUp, -1, self.value() < self.maximum()),
+                (QStyle.SC_SpinBoxDown, 1, self.value() > self.minimum())):
+            rect = self.style().subControlRect(QStyle.CC_SpinBox, opt, control, self)
+            if rect.isEmpty():
+                continue
+            centro = QPointF(rect.center())
+            pen = QPen(self._rv_cor if habilitado and self.isEnabled() else self._rv_desabilitada, 1.35)
+            pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            caminho = QPainterPath(QPointF(centro.x()-3.5, centro.y()-direcao*1.7))
+            caminho.lineTo(centro.x(), centro.y()+direcao*1.7)
+            caminho.lineTo(centro.x()+3.5, centro.y()-direcao*1.7)
+            p.drawPath(caminho)
+        p.end()
+
+
+class _ReviewCheckBoxR2(QCheckBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        from PySide6.QtWidgets import QStyleOptionButton
+        opt = QStyleOptionButton()
+        self.initStyleOption(opt)
+        r = self.style().subElementRect(QStyle.SE_CheckBoxIndicator, opt, self)
+        if r.isEmpty():
+            return
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor('#f2fbff' if self.isEnabled() else '#9eb4be'), 1.7)
+        pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen)
+        c = QPointF(r.center())
+        path = QPainterPath(QPointF(c.x()-4,c.y()))
+        path.lineTo(c.x()-1,c.y()+3); path.lineTo(c.x()+4,c.y()-3)
+        p.drawPath(path); p.end()
+
+
+class _ReviewNotesButtonR2(QPushButton):
+    def __init__(self, texto, cor):
+        super().__init__(texto)
+        self._rv_cor = QColor(cor)
+        self.setCheckable(True)
+        self.toggled.connect(lambda *_: self.update())
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(self._rv_cor, 1.5); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen)
+        x = self.width()-19; y = self.height()/2
+        d = -1 if self.isChecked() else 1
+        path = QPainterPath(QPointF(x-4,y-2*d)); path.lineTo(x,y+2*d); path.lineTo(x+4,y-2*d)
+        p.drawPath(path); p.end()
+
+
 class JanelaRevisao(QDialog):
-
-
-    def __init__(
-        self,
-        topico_id,
-        nome_topico,
-        parent=None,
-        revisao=None,
-        modo_edicao=False,
-        concurso_id=None,
-        capitulo_id=None,
-    ):
+    def __init__(self, topico_id, nome_topico, parent=None, revisao=None,
+                 modo_edicao=False, concurso_id=None, capitulo_id=None):
         super().__init__(parent)
-
         self.capitulo_id = int(capitulo_id) if capitulo_id is not None else None
         self.topico_id = topico_id
         self.revisao = revisao
         self.modo_edicao = modo_edicao
-        self.concurso_id = (
-            int(concurso_id)
-            if concurso_id not in (None, "")
-            else int(obter_concurso_ativo()[0])
-        )
-
+        self.concurso_id = int(concurso_id) if concurso_id not in (None, '') else int(obter_concurso_ativo()[0])
         self.sugestao_em_uso = True
         self._atualizando_data_sugerida = False
         self.sugestao_atual = None
-
-        if modo_edicao:
-            self.setWindowTitle(
-                "Editar revisão"
-            )
-        else:
-            self.setWindowTitle(
-                "Registrar revisão manual"
-            )
-
-        self.resize(
-            760,
-            690
-        )
-        self.setMinimumSize(
-            680,
-            610
-        )
-
-        raiz = QVBoxLayout(
-            self
-        )
-        raiz.setContentsMargins(
-            20,
-            18,
-            20,
-            18
-        )
-        raiz.setSpacing(
-            12
-        )
-
-        # ====================================================
-        # CABEÇALHO
-        # ====================================================
-
-        titulo = QLabel(
-            nome_topico
-        )
-        titulo.setObjectName(
-            "pageTitle"
-        )
-
-        subtitulo = QLabel(
-            (
-                "Edite os dados desta sessão de revisão."
-                if modo_edicao
-                else
-                "Use este formulário para estudos feitos fora do VighnaStudy. "
-                "As questões respondidas internamente são consolidadas automaticamente."
-            )
-        )
-        subtitulo.setObjectName(
-            "pageSubtitle"
-        )
-
-        raiz.addWidget(
-            titulo
-        )
-        raiz.addWidget(
-            subtitulo
-        )
-
+        self.setWindowTitle('Editar revisão' if modo_edicao else 'Registrar revisão manual')
+        self.resize(780, 620)
+        self.setMinimumSize(600, 450)
+        self._rv_cyan, self._rv_mint, self._rv_gold, self._rv_coral = _vighnareview_style(self)
+        claro = self._rv_cyan == '#137b95'
+        escuro = self._rv_cyan == '#8fcde0'
+        base = '#ffffff' if claro else '#20262e' if escuro else '#132633'
+        campo = '#eef3f7' if claro else '#192028' if escuro else '#0e1d2a'
+        borda = '#c7d5df' if claro else '#3b4651' if escuro else '#294858'
+        self._rv_muted = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        self._rv_dim = '#9cacb9' if claro else '#526774'
+        self._rv_claro = claro
+        self.setStyleSheet(self.styleSheet() + f'''
+            QDialog#vighnaReviewDialog QWidget#rvSuggestionPanel,
+            QDialog#vighnaReviewDialog QWidget#rvNotesPanel {{ background:transparent; border:0; }}
+            QDialog#vighnaReviewDialog QSpinBox {{ padding:4px 25px 4px 8px; min-height:23px; }}
+            QDialog#vighnaReviewDialog QSpinBox::up-button {{
+                subcontrol-origin:border; subcontrol-position:top right; width:21px; height:15px;
+                background:{campo}; border-left:1px solid {borda}; border-top-right-radius:5px;
+            }}
+            QDialog#vighnaReviewDialog QSpinBox::down-button {{
+                subcontrol-origin:border; subcontrol-position:bottom right; width:21px; height:15px;
+                background:{campo}; border-left:1px solid {borda}; border-bottom-right-radius:5px;
+            }}
+            QDialog#vighnaReviewDialog QSpinBox::up-button:hover,
+            QDialog#vighnaReviewDialog QSpinBox::down-button:hover {{ background:{borda}; }}
+            QDialog#vighnaReviewDialog QSpinBox::up-arrow,
+            QDialog#vighnaReviewDialog QSpinBox::down-arrow {{ image:none; width:0px; height:0px; }}
+            QDialog#vighnaReviewDialog QDateEdit {{ padding:4px 6px; min-height:23px; }}
+            QDialog#vighnaReviewDialog QCheckBox::indicator {{
+                width:16px; height:16px; border:1px solid {self._rv_muted}; border-radius:4px;
+                background:{campo}; image:none;
+            }}
+            QDialog#vighnaReviewDialog QCheckBox::indicator:checked {{
+                background:#14788d; border:1px solid #3c98a9; image:none;
+            }}
+            QDialog#vighnaReviewDialog QCheckBox::indicator:unchecked {{ background:{campo}; }}
+            QDialog#vighnaReviewDialog QCheckBox::indicator:disabled {{ background:{borda}; }}
+            QDialog#vighnaReviewDialog QProgressBar::chunk {{
+                background:qlineargradient(x1:0,y1:0,x2:0,y2:1,
+                  stop:0 {QColor(self._rv_cyan).lighter(125).name()},
+                  stop:0.45 {self._rv_cyan},
+                  stop:1 {QColor(self._rv_cyan).darker(120).name()}); border-radius:3px;
+            }}
+            QDialog#vighnaReviewDialog QPushButton#rvNotesButton {{
+                border:0; background:transparent; text-align:left; padding:4px 27px 4px 0px;
+                font-weight:600;
+            }}
+            QDialog#vighnaReviewDialog QPushButton#rvNotesButton:hover,
+            QDialog#vighnaReviewDialog QPushButton#rvNotesButton:focus {{ background:{campo}; }}
+            QDialog#vighnaReviewDialog QLabel[rvRole="recommendation"] {{
+                color:{self._rv_gold}; font-size:12pt; font-weight:600;
+            }}
+            QDialog#vighnaReviewDialog QLabel[rvRole="recommendationCaption"] {{
+                color:{self._rv_gold}; font-size:8pt; font-weight:600;
+            }}
+        ''')
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(17, 12, 17, 12)
+        raiz.setSpacing(7)
+        raiz.addWidget(_vighnareview_label('EDITAR REVISÃO' if modo_edicao else 'REGISTRO MANUAL  /  ' + ('CAPÍTULO' if self.capitulo_id is not None else 'TÓPICO'), 'eyebrow'))
+        raiz.addWidget(_vighnareview_label(nome_topico, 'title'))
+        self.config_espacamento = carregar_configuracao_espacamento()
+        self.aplicar_penalizacao_queda = obter_configuracao_bool('aplicar_penalizacao_queda', True)
+        self.numero_revisao = self.percentual_anterior = None
         if not modo_edicao:
-            resumo_topico = (
-                _revisoes_capitulos_independentes.resumo(
-                    self.concurso_id, self.capitulo_id)
-                if self.capitulo_id is not None else
-                obter_resumo_topico(self.topico_id)
-            )
-
-            self.numero_revisao = (
-                resumo_topico[
-                    "revisoes_totais"
-                ]
-                + 1
-            )
-
-            self.percentual_anterior = (
-                resumo_topico[
-                    "percentual_atual"
-                ]
-            )
-
-            self.aplicar_penalizacao_queda = (
-                obter_configuracao_bool(
-                    "aplicar_penalizacao_queda",
-                    True
-                )
-            )
-
-            self.config_espacamento = (
-                carregar_configuracao_espacamento()
-            )
-
-            texto_anterior = (
-                "sem resultado anterior"
-                if self.percentual_anterior is None
-                else
-                (
-                    "resultado anterior "
-                    f"{formatar_percentual(self.percentual_anterior, 1)}"
-                )
-            )
-
-            self.info_revisao = QLabel(
-                f"{self.numero_revisao}ª revisão • "
-                f"{texto_anterior}"
-            )
-            self.info_revisao.setObjectName(
-                "sessionBadge"
-            )
-
-            raiz.addWidget(
-                self.info_revisao,
-                0,
-                Qt.AlignLeft
-            )
+            resumo = (_revisoes_capitulos_independentes.resumo(self.concurso_id, self.capitulo_id)
+                      if self.capitulo_id is not None else obter_resumo_topico(self.topico_id, concurso_id=self.concurso_id))
+            self.numero_revisao = resumo['revisoes_totais'] + 1
+            self.percentual_anterior = resumo['percentual_atual']
+            anterior = 'sem resultado anterior' if self.percentual_anterior is None else 'último resultado: ' + formatar_percentual(self.percentual_anterior, 1)
+            raiz.addWidget(_vighnareview_label(f'{self.numero_revisao}ª revisão · {anterior} · Estudos realizados fora do VighnaStudy'))
         else:
-            self.numero_revisao = None
-            self.percentual_anterior = None
-            self.aplicar_penalizacao_queda = True
-            self.config_espacamento = (
-                carregar_configuracao_espacamento()
-            )
-
-        # ====================================================
-        # ÁREA ROLÁVEL
-        # ====================================================
-
+            raiz.addWidget(_vighnareview_label('Altere os dados desta sessão. A próxima data programada é preservada.'))
         scroll = QScrollArea()
-        scroll.setWidgetResizable(
-            True
-        )
-        scroll.setFrameShape(
-            QFrame.NoFrame
-        )
-
-        conteudo = QWidget()
-
-        layout = QVBoxLayout(
-            conteudo
-        )
-        layout.setContentsMargins(
-            2,
-            2,
-            2,
-            2
-        )
-        layout.setSpacing(
-            12
-        )
-
-        # ====================================================
-        # CARD — DESEMPENHO DA SESSÃO
-        # ====================================================
-
-        card_sessao = QFrame()
-        card_sessao.setObjectName(
-            "dialogCard"
-        )
-
-        card_sessao_layout = QVBoxLayout(
-            card_sessao
-        )
-        card_sessao_layout.setContentsMargins(
-            16,
-            14,
-            16,
-            16
-        )
-        card_sessao_layout.setSpacing(
-            10
-        )
-
-        titulo_sessao = QLabel(
-            "Desempenho da sessão"
-        )
-        titulo_sessao.setObjectName(
-            "sectionTitle"
-        )
-
-        card_sessao_layout.addWidget(
-            titulo_sessao
-        )
-
-        grade_sessao = QGridLayout()
-        grade_sessao.setHorizontalSpacing(
-            12
-        )
-        grade_sessao.setVerticalSpacing(
-            6
-        )
-
-        for coluna in range(
-            4
-        ):
-            grade_sessao.setColumnStretch(
-                coluna,
-                1
-            )
-
-        self.data = QDateEdit()
-        self.data.setCalendarPopup(
-            True
-        )
-        self.data.setDisplayFormat(
-            "dd/MM/yyyy"
-        )
-
-        self.questoes = QSpinBox()
-        self.questoes.setRange(
-            1,
-            10000
-        )
-
-        self.acertos = QSpinBox()
-        self.acertos.setRange(
-            0,
-            10000
-        )
-
-        self.resultado = QLabel(
-            "0,00%"
-        )
-        self.resultado.setObjectName(
-            "resultValue"
-        )
-        self.resultado.setAlignment(
-            Qt.AlignCenter
-        )
-        self.resultado.setMinimumHeight(
-            38
-        )
-
-        campos = [
-            (
-                "Data",
-                self.data
-            ),
-            (
-                "Questões",
-                self.questoes
-            ),
-            (
-                "Acertos",
-                self.acertos
-            ),
-            (
-                "Resultado",
-                self.resultado
-            )
-        ]
-
-        for coluna, (
-            rotulo,
-            campo
-        ) in enumerate(
-            campos
-        ):
-            label = QLabel(
-                rotulo
-            )
-            label.setObjectName(
-                "fieldLabel"
-            )
-
-            grade_sessao.addWidget(
-                label,
-                0,
-                coluna
-            )
-
-            grade_sessao.addWidget(
-                campo,
-                1,
-                coluna
-            )
-
-        card_sessao_layout.addLayout(
-            grade_sessao
-        )
-
-        # Tempo líquido manual do capítulo: opcional e editável. O valor
-        # é a duração efetiva da sessão, não o horário de início/fim.
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        corpo = QWidget()
+        corpo.setObjectName('rvScrollBody')
+        layout = QVBoxLayout(corpo)
+        layout.setContentsMargins(0, 0, 3, 0)
+        layout.setSpacing(7)
+        card, bloco = self._card_form_r2()
+        self._titulo_bloco_r2(bloco, '01  ·  Desempenho da sessão', 'target', self._rv_cyan)
+        grade = QGridLayout()
+        grade.setHorizontalSpacing(10)
+        grade.setVerticalSpacing(4)
+        self.data = QDateEdit(QDate.currentDate())
+        self.data.setCalendarPopup(True)
+        self.data.setDisplayFormat('dd/MM/yyyy')
+        self.questoes = _ReviewSpinBoxR2(self._rv_cyan, self._rv_dim)
+        self.questoes.setRange(0, 10000)
+        self.questoes.setSpecialValueText('Informe')
+        self.acertos = _ReviewSpinBoxR2(self._rv_cyan, self._rv_dim)
+        self.acertos.setRange(-1, 10000)
+        self.acertos.setSpecialValueText('Informe')
+        self.acertos.setValue(-1)
+        for i, (nome, campo) in enumerate((('Data da revisão', self.data), ('Questões', self.questoes), ('Acertos', self.acertos))):
+            grade.addWidget(_vighnareview_label(nome), 0, i)
+            campo.setAccessibleName(nome)
+            grade.addWidget(campo, 1, i)
+            grade.setColumnStretch(i, 1)
+        self.resultado = _vighnareview_label('—', 'good')
+        self.resultado.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        grade.addWidget(_vighnareview_label('Resultado'), 0, 3, Qt.AlignRight)
+        grade.addWidget(self.resultado, 1, 3)
+        grade.setColumnStretch(3, 1)
+        bloco.addLayout(grade)
+        self.barra_resultado = QProgressBar()
+        self.barra_resultado.setRange(0, 1000)
+        self.barra_resultado.setTextVisible(False)
+        self.barra_resultado.setFixedHeight(7)
+        bloco.addWidget(self.barra_resultado)
+        self.info_erros = _vighnareview_label('Preencha questões e acertos para calcular o resultado.')
+        bloco.addWidget(self.info_erros)
+        layout.addWidget(card)
         if self.capitulo_id is not None:
-            tempo_linha = QHBoxLayout()
-            tempo_linha.setSpacing(8)
-            rotulo_tempo = QLabel('Tempo líquido de estudo (opcional):')
-            rotulo_tempo.setObjectName('fieldLabel')
-            self.tempo_horas = QSpinBox()
-            self.tempo_horas.setRange(0, 99)
-            self.tempo_horas.setSuffix(' h')
+            card, bloco = self._card_form_r2()
+            self._titulo_bloco_r2(bloco, '02  ·  Tempo líquido  /  opcional', 'clock', self._rv_cyan)
+            linha = QHBoxLayout()
+            self.tempo_horas = _ReviewSpinBoxR2(self._rv_cyan, self._rv_dim); self.tempo_horas.setRange(0, 99); self.tempo_horas.setSuffix(' h')
+            self.tempo_minutos = _ReviewSpinBoxR2(self._rv_cyan, self._rv_dim); self.tempo_minutos.setRange(0, 59); self.tempo_minutos.setSuffix(' min')
             self.tempo_horas.setAccessibleName('Horas líquidas de estudo')
-            self.tempo_minutos = QSpinBox()
-            self.tempo_minutos.setRange(0, 59)
-            self.tempo_minutos.setSuffix(' min')
             self.tempo_minutos.setAccessibleName('Minutos líquidos de estudo')
-            self.tempo_horas.setMinimumWidth(92)
-            self.tempo_minutos.setMinimumWidth(105)
-            tempo_linha.addWidget(rotulo_tempo)
-            tempo_linha.addWidget(self.tempo_horas)
-            tempo_linha.addWidget(self.tempo_minutos)
-            tempo_linha.addStretch(1)
-            card_sessao_layout.addLayout(tempo_linha)
-            self.contabilizar_tempo = QCheckBox('Contabilizar no tempo geral de estudo')
+            linha.addWidget(self.tempo_horas); linha.addWidget(self.tempo_minutos)
+            self.contabilizar_tempo = _ReviewCheckBoxR2('Somar ao tempo geral de estudo')
             self.contabilizar_tempo.setChecked(True)
-            self.contabilizar_tempo.setToolTip('Desmarque se este período já foi registrado automaticamente em uma bateria.')
-            card_sessao_layout.addWidget(self.contabilizar_tempo)
-
-        layout.addWidget(
-            card_sessao
-        )
-
-        # ====================================================
-        # CAMPOS DE TEXTO
-        # ====================================================
-
-        self.observacao = QTextEdit()
-        self.observacao.setMaximumHeight(
-            92
-        )
-        self.observacao.setPlaceholderText(
-            "Anotações gerais sobre esta revisão..."
-        )
-
-        self.texto_erros = QTextEdit()
-        self.texto_erros.setMaximumHeight(
-            125
-        )
-        self.texto_erros.setPlaceholderText(
-            "Registre os erros, dúvidas ou pontos que precisam ser revistos..."
-        )
-
-        self.continuacao = QTextEdit()
-        self.continuacao.setMaximumHeight(
-            92
-        )
-        self.continuacao.setPlaceholderText(
-            "O que deve ser continuado ou retomado depois..."
-        )
-
+            self.contabilizar_tempo.setToolTip('Desmarque se o tempo já foi registrado automaticamente em uma bateria.')
+            linha.addWidget(self.contabilizar_tempo, 1)
+            bloco.addLayout(linha)
+            bloco.addWidget(_vighnareview_label('Desmarque se esse tempo já foi registrado automaticamente.'))
+            layout.addWidget(card)
+        self.agendar = _ReviewCheckBoxR2('Agendar próxima revisão')
+        self.proxima_revisao = QDateEdit(QDate.currentDate().addDays(7))
+        self.proxima_revisao.setCalendarPopup(True)
+        self.proxima_revisao.setDisplayFormat('dd/MM/yyyy')
+        if not modo_edicao:
+            card, bloco = self._card_form_r2()
+            self._titulo_bloco_r2(bloco, ('03' if self.capitulo_id is not None else '02') + '  ·  Próxima revisão', 'calendar', self._rv_gold, self.agendar)
+            self.agendar.setChecked(True)
+            self.painel_sugestao = QWidget()
+            self.painel_sugestao.setObjectName('rvSuggestionPanel')
+            self.painel_sugestao.setAutoFillBackground(False)
+            pl = QVBoxLayout(self.painel_sugestao); pl.setContentsMargins(0, 1, 0, 0); pl.setSpacing(3)
+            pl.addWidget(_vighnareview_label('RECOMENDAÇÃO VIGHNA', 'recommendationCaption'))
+            self.intervalo_sugerido = _vighnareview_label('Aguardando resultado', 'recommendation')
+            self.faixa_sugerida = _vighnareview_label('')
+            self.ajuste_sugerido = _vighnareview_label('')
+            pl.addWidget(self.intervalo_sugerido); pl.addWidget(self.faixa_sugerida); pl.addWidget(self.ajuste_sugerido)
+            linha = QHBoxLayout()
+            self.rotulo_data_r2 = _vighnareview_label('Data provisória')
+            self.rotulo_data_r2.setMinimumWidth(94)
+            linha.addWidget(self.rotulo_data_r2)
+            linha.addWidget(self.proxima_revisao, 1)
+            self.botao_usar_sugestao = QPushButton('Usar sugestão')
+            self.botao_usar_sugestao.clicked.connect(self.aplicar_sugestao)
+            linha.addWidget(self.botao_usar_sugestao)
+            pl.addLayout(linha)
+            bloco.addWidget(self.painel_sugestao)
+            self.info_sem_agenda = _vighnareview_label('Sem nova data: o agendamento atual do tópico é preservado.' if self.capitulo_id is None else 'Sem nova data: o agendamento do capítulo será removido.')
+            self.info_sem_agenda.hide()
+            bloco.addWidget(self.info_sem_agenda)
+            layout.addWidget(card)
+        else:
+            self.agendar.hide(); self.proxima_revisao.hide()
+        card, bloco = self._card_form_r2()
+        self.botao_anotacoes = _ReviewNotesButtonR2(('04' if self.capitulo_id is not None else '03') + '  ·  Anotações da revisão  /  opcional', self._rv_cyan)
+        self.botao_anotacoes.setObjectName('rvNotesButton')
+        self.botao_anotacoes.setIcon(QIcon(self._pixmap_form_r2('notes', self._rv_cyan)))
+        self.botao_anotacoes.setIconSize(QSize(19,19))
+        bloco.addWidget(self.botao_anotacoes)
+        self.painel_anotacoes = QWidget()
+        self.painel_anotacoes.setObjectName('rvNotesPanel')
+        self.painel_anotacoes.setAutoFillBackground(False)
+        notas = QVBoxLayout(self.painel_anotacoes); notas.setContentsMargins(0, 0, 0, 0); notas.setSpacing(4)
+        self.texto_erros = QTextEdit(); self.observacao = QTextEdit(); self.continuacao = QTextEdit()
+        for titulo, campo, dica in (('Erros e dificuldades', self.texto_erros, 'O que precisa ser reforçado?'), ('Observações gerais', self.observacao, 'Anotações sobre a sessão…'), ('Próximos passos', self.continuacao, 'O que retomar depois?')):
+            notas.addWidget(_vighnareview_label(titulo)); campo.setAccessibleName(titulo); campo.setPlaceholderText(dica); campo.setFixedHeight(69); notas.addWidget(campo)
+        bloco.addWidget(self.painel_anotacoes)
+        self.painel_anotacoes.hide()
+        self.botao_anotacoes.toggled.connect(self.painel_anotacoes.setVisible)
+        layout.addWidget(card)
+        layout.addStretch(1)
+        scroll.setWidget(corpo); raiz.addWidget(scroll, 1)
+        botoes = QHBoxLayout()
+        self.status_form = _vighnareview_label('')
+        botoes.addWidget(self.status_form, 1)
+        cancelar = QPushButton('Cancelar'); cancelar.clicked.connect(self.reject); botoes.addWidget(cancelar)
+        self.botao_salvar = QPushButton('Salvar alterações' if modo_edicao else 'Registrar revisão')
+        self.botao_salvar.setProperty('rvPrimary', True)
+        self.botao_salvar.setIcon(QIcon(self._pixmap_form_r2('check', '#f0fbff')))
+        self.botao_salvar.setIconSize(QSize(16,16))
+        self.botao_salvar.clicked.connect(self.salvar); botoes.addWidget(self.botao_salvar)
+        raiz.addLayout(botoes)
         if modo_edicao and revisao is not None:
-            self.data.setDate(
-                QDate.fromString(
-                    revisao[1],
-                    "yyyy-MM-dd"
-                )
-            )
-            self.questoes.setValue(
-                revisao[2]
-            )
-            self.acertos.setValue(
-                revisao[3]
-            )
-            self.observacao.setPlainText(
-                revisao[5] or ""
-            )
-            self.texto_erros.setPlainText(
-                revisao[6] or ""
-            )
-            self.continuacao.setPlainText(
-                revisao[7] or ""
-            )
+            self.data.setDate(QDate.fromString(revisao[1], 'yyyy-MM-dd'))
+            self.questoes.setValue(revisao[2]); self.acertos.setValue(revisao[3])
+            self.observacao.setPlainText(revisao[5] or ''); self.texto_erros.setPlainText(revisao[6] or ''); self.continuacao.setPlainText(revisao[7] or '')
+            self.botao_anotacoes.setChecked(any(revisao[i] for i in (5,6,7)))
             if self.capitulo_id is not None:
-                tempo_anterior = int(revisao[9] or 0) if len(revisao) > 9 else 0
-                self.tempo_horas.setValue(tempo_anterior // 60)
-                self.tempo_minutos.setValue(tempo_anterior % 60)
+                tempo = int(revisao[9] or 0) if len(revisao) > 9 else 0
+                self.tempo_horas.setValue(tempo // 60); self.tempo_minutos.setValue(tempo % 60)
                 self.contabilizar_tempo.setChecked(bool(revisao[10]) if len(revisao)>10 else True)
-
-        else:
-            self.data.setDate(
-                QDate.currentDate()
-            )
-            self.questoes.setValue(
-                30
-            )
-            self.acertos.setValue(
-                0
-            )
-
-        # ====================================================
-        # CARD — AGENDAMENTO E SUGESTÃO
-        # ====================================================
-
-        self.agendar = QCheckBox(
-            "Agendar próxima revisão"
-        )
-
-        self.proxima_revisao = QDateEdit()
-        self.proxima_revisao.setCalendarPopup(
-            True
-        )
-        self.proxima_revisao.setDisplayFormat(
-            "dd/MM/yyyy"
-        )
-
+        self.questoes.valueChanged.connect(self.atualizar_calculos)
+        self.acertos.valueChanged.connect(self.atualizar_calculos)
         if not modo_edicao:
-            self.agendar.setChecked(
-                True
-            )
-
-            self.proxima_revisao.setDate(
-                QDate.currentDate().addDays(
-                    7
-                )
-            )
-
-            self.painel_sugestao = QFrame()
-            self.painel_sugestao.setObjectName(
-                "suggestionCard"
-            )
-
-            painel_layout = QVBoxLayout(
-                self.painel_sugestao
-            )
-            painel_layout.setContentsMargins(
-                16,
-                13,
-                16,
-                14
-            )
-            painel_layout.setSpacing(
-                7
-            )
-
-            cabecalho_agenda = QHBoxLayout()
-
-            self.titulo_sugestao = QLabel(
-                "Próxima revisão"
-            )
-            self.titulo_sugestao.setObjectName(
-                "sectionTitle"
-            )
-
-            cabecalho_agenda.addWidget(
-                self.titulo_sugestao
-            )
-            cabecalho_agenda.addStretch()
-            cabecalho_agenda.addWidget(
-                self.agendar
-            )
-
-            painel_layout.addLayout(
-                cabecalho_agenda
-            )
-
-            self.faixa_sugerida = QLabel()
-            self.faixa_sugerida.setWordWrap(
-                True
-            )
-            self.faixa_sugerida.setObjectName(
-                "mutedLabel"
-            )
-
-            self.intervalo_sugerido = QLabel()
-            self.intervalo_sugerido.setWordWrap(
-                True
-            )
-            self.intervalo_sugerido.setObjectName(
-                "suggestionStrong"
-            )
-
-            self.ajuste_sugerido = QLabel()
-            self.ajuste_sugerido.setWordWrap(
-                True
-            )
-            self.ajuste_sugerido.setObjectName(
-                "mutedLabel"
-            )
-
-            painel_layout.addWidget(
-                self.faixa_sugerida
-            )
-            painel_layout.addWidget(
-                self.intervalo_sugerido
-            )
-            painel_layout.addWidget(
-                self.ajuste_sugerido
-            )
-
-            linha_data = QHBoxLayout()
-            linha_data.setSpacing(
-                8
-            )
-
-            rotulo_data = QLabel(
-                "Data escolhida"
-            )
-            rotulo_data.setObjectName(
-                "fieldLabel"
-            )
-
-            self.botao_usar_sugestao = QPushButton(
-                "Usar sugestão"
-            )
-            self.botao_usar_sugestao.setObjectName(
-                "subtleButton"
-            )
-            self.botao_usar_sugestao.clicked.connect(
-                self.aplicar_sugestao
-            )
-
-            linha_data.addWidget(
-                rotulo_data
-            )
-            linha_data.addWidget(
-                self.proxima_revisao,
-                1
-            )
-            linha_data.addWidget(
-                self.botao_usar_sugestao
-            )
-
-            painel_layout.addLayout(
-                linha_data
-            )
-
-            layout.addWidget(
-                self.painel_sugestao
-            )
-
-        else:
-            self.agendar.setChecked(
-                False
-            )
-            self.agendar.setVisible(
-                False
-            )
-            self.proxima_revisao.setVisible(
-                False
-            )
-
-        # ====================================================
-        # CARD — ANOTAÇÕES
-        # ====================================================
-
-        card_anotacoes = QFrame()
-        card_anotacoes.setObjectName(
-            "dialogCard"
-        )
-
-        anotacoes_layout = QVBoxLayout(
-            card_anotacoes
-        )
-        anotacoes_layout.setContentsMargins(
-            16,
-            14,
-            16,
-            16
-        )
-        anotacoes_layout.setSpacing(
-            9
-        )
-
-        titulo_anotacoes = QLabel(
-            "Anotações da revisão"
-        )
-        titulo_anotacoes.setObjectName(
-            "sectionTitle"
-        )
-
-        anotacoes_layout.addWidget(
-            titulo_anotacoes
-        )
-
-        grade_textos = QGridLayout()
-        grade_textos.setHorizontalSpacing(
-            12
-        )
-        grade_textos.setVerticalSpacing(
-            6
-        )
-
-        grade_textos.setColumnStretch(
-            0,
-            1
-        )
-        grade_textos.setColumnStretch(
-            1,
-            1
-        )
-
-        label_obs = QLabel(
-            "Observação"
-        )
-        label_obs.setObjectName(
-            "fieldLabel"
-        )
-
-        label_cont = QLabel(
-            "Continuação"
-        )
-        label_cont.setObjectName(
-            "fieldLabel"
-        )
-
-        label_erros = QLabel(
-            "Texto de erros"
-        )
-        label_erros.setObjectName(
-            "fieldLabel"
-        )
-
-        grade_textos.addWidget(
-            label_obs,
-            0,
-            0
-        )
-        grade_textos.addWidget(
-            label_cont,
-            0,
-            1
-        )
-        grade_textos.addWidget(
-            self.observacao,
-            1,
-            0
-        )
-        grade_textos.addWidget(
-            self.continuacao,
-            1,
-            1
-        )
-
-        grade_textos.addWidget(
-            label_erros,
-            2,
-            0,
-            1,
-            2
-        )
-        grade_textos.addWidget(
-            self.texto_erros,
-            3,
-            0,
-            1,
-            2
-        )
-
-        anotacoes_layout.addLayout(
-            grade_textos
-        )
-
-        layout.addWidget(
-            card_anotacoes
-        )
-
-        layout.addStretch()
-
-        scroll.setWidget(
-            conteudo
-        )
-
-        raiz.addWidget(
-            scroll,
-            1
-        )
-
-        # ====================================================
-        # AÇÕES
-        # ====================================================
-
-        botoes = QDialogButtonBox(
-            QDialogButtonBox.Save |
-            QDialogButtonBox.Cancel
-        )
-
-        botao_salvar = botoes.button(
-            QDialogButtonBox.Save
-        )
-        botao_cancelar = botoes.button(
-            QDialogButtonBox.Cancel
-        )
-
-        if modo_edicao:
-            botao_salvar.setText(
-                "Salvar alterações"
-            )
-        else:
-            botao_salvar.setText(
-                "Registrar revisão manual"
-            )
-
-        botao_salvar.setObjectName(
-            "primaryButton"
-        )
-        botao_salvar.setMinimumWidth(
-            135
-        )
-
-        botao_cancelar.setText(
-            "Cancelar"
-        )
-        botao_cancelar.setObjectName(
-            "subtleButton"
-        )
-
-        botoes.accepted.connect(
-            self.salvar
-        )
-        botoes.rejected.connect(
-            self.reject
-        )
-
-        raiz.addWidget(
-            botoes
-        )
-
-        # ====================================================
-        # EVENTOS
-        # ====================================================
-
-        self.questoes.valueChanged.connect(
-            self.atualizar_calculos
-        )
-        self.acertos.valueChanged.connect(
-            self.atualizar_calculos
-        )
-
-        if not modo_edicao:
-            self.data.dateChanged.connect(
-                self.atualizar_sugestao
-            )
-
-            self.agendar.toggled.connect(
-                self.alternar_agendamento
-            )
-
-            self.proxima_revisao.dateChanged.connect(
-                self.data_proxima_alterada
-            )
-
+            self.data.dateChanged.connect(self.atualizar_calculos)
+            self.agendar.toggled.connect(self.alternar_agendamento)
+            self.proxima_revisao.dateChanged.connect(self.data_proxima_alterada)
         self.atualizar_calculos()
 
+    @staticmethod
+    def _card_form_r2():
+        card, bloco = _vighnareview_card()
+        bloco.setContentsMargins(13, 8, 13, 8)
+        bloco.setSpacing(4)
+        return card, bloco
+
+    @staticmethod
+    def _pixmap_form_r2(tipo, cor):
+        px = QPixmap(48,48); px.setDevicePixelRatio(2.0); px.fill(Qt.transparent)
+        p = QPainter(px); p.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor(cor), 1.65); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen); p.setBrush(Qt.NoBrush)
+        def linha(x1,y1,x2,y2): p.drawLine(QPointF(x1,y1),QPointF(x2,y2))
+        if tipo == 'target':
+            p.drawEllipse(QRectF(3,3,18,18)); p.drawEllipse(QRectF(7,7,10,10)); p.drawEllipse(QRectF(10.5,10.5,3,3))
+        elif tipo == 'clock':
+            p.drawEllipse(QRectF(3,3,18,18)); linha(12,7,12,12); linha(12,12,16,14)
+        elif tipo == 'calendar':
+            p.drawRoundedRect(QRectF(3.5,5,17,15),2,2); linha(3.5,10,20.5,10); linha(8,3,8,7); linha(16,3,16,7)
+            linha(8,15,10.5,17.5); linha(10.5,17.5,16,12.5)
+        elif tipo == 'notes':
+            p.drawRoundedRect(QRectF(5,3,15,18),2,2); linha(8,3,8,21); linha(11,8,16,8); linha(11,12,16,12); linha(11,16,15,16)
+        elif tipo == 'check':
+            linha(5,12,10,17); linha(10,17,19,7)
+        p.end()
+        return px
+
+    def _titulo_bloco_r2(self, layout, texto, tipo, cor, controle=None):
+        linha = QHBoxLayout(); linha.setSpacing(7)
+        icone = QLabel(); icone.setFixedSize(20,20)
+        px = self._pixmap_form_r2(tipo, cor).scaled(40,40,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+        px.setDevicePixelRatio(2.0); icone.setPixmap(px)
+        icone.setAlignment(Qt.AlignCenter)
+        linha.addWidget(icone)
+        linha.addWidget(_vighnareview_label(texto, 'section'),1)
+        if controle is not None:
+            linha.addWidget(controle)
+        layout.addLayout(linha)
+
+    def _atualizar_estado_data_r2(self):
+        if self.modo_edicao:
+            return
+        if not self.sugestao_em_uso:
+            texto = 'Data manual'
+        elif self.sugestao_atual is not None and self._dados_validos():
+            texto = 'Data sugerida'
+        else:
+            texto = 'Data provisória'
+        self.rotulo_data_r2.setText(texto)
+        self.rotulo_data_r2.setToolTip('A data provisória ainda não representa uma recomendação do algoritmo.' if texto == 'Data provisória' else 'Data escolhida manualmente.' if texto == 'Data manual' else 'Data calculada pelo algoritmo de espaçamento.')
+
+    def _dados_validos(self):
+        return self.questoes.value() > 0 and 0 <= self.acertos.value() <= self.questoes.value()
+
     def atualizar_calculos(self):
-        questoes = self.questoes.value()
-
-        self.acertos.setMaximum(
-            questoes
-        )
-
-        percentual = (
-            self.acertos.value() /
-            questoes
-        ) * 100
-
-        self.resultado.setText(
-            formatar_percentual(
-                percentual,
-                2
-            )
-        )
-
+        valido = self._dados_validos()
+        q, a = self.questoes.value(), self.acertos.value()
+        self.resultado.setText(formatar_percentual(100*a/q, 1) if valido else '—')
+        self.barra_resultado.setValue(round(1000*a/q) if valido else 0)
+        self.info_erros.setText(f'{q-a} erro(s) · {a} acerto(s) em {q} questões' if valido else ('Acertos não podem superar as questões.' if q > 0 and a > q else 'Preencha questões e acertos para calcular o resultado.'))
+        self.status_form.setText('Pronto para registrar' if valido else 'Informe questões e acertos válidos')
+        self.botao_salvar.setEnabled(valido)
         if not self.modo_edicao:
-            self.atualizar_sugestao()
+            if valido:
+                self.atualizar_sugestao()
+            else:
+                self.sugestao_atual = None
+                self.intervalo_sugerido.setText('Aguardando resultado')
+                self.faixa_sugerida.setText('Preencha questões e acertos para calcular o intervalo recomendado.')
+                self.ajuste_sugerido.clear()
+                self.botao_usar_sugestao.setText('Usar sugestão')
+            self.faixa_sugerida.setVisible(bool(self.faixa_sugerida.text()))
+            self.ajuste_sugerido.setVisible(bool(self.ajuste_sugerido.text()))
+            self._atualizar_estado_data_r2()
+            self.botao_usar_sugestao.setEnabled(valido and self.agendar.isChecked() and not self.sugestao_em_uso)
 
     def atualizar_sugestao(self):
         if self.modo_edicao:
@@ -69705,7 +70507,7 @@ class JanelaRevisao(QDialog):
 
         questoes = self.questoes.value()
 
-        if questoes <= 0:
+        if not self._dados_validos():
             return
 
         percentual_atual = (
@@ -69738,8 +70540,6 @@ class JanelaRevisao(QDialog):
         self.sugestao_atual = sugestao
 
         self.faixa_sugerida.setText(
-            f"Desempenho: "
-            f"{formatar_percentual(percentual_atual, 2)} • "
             f"Faixa da {self.numero_revisao}ª revisão: "
             f"{sugestao['faixa_min']}–"
             f"{sugestao['faixa_max']} dias."
@@ -69771,9 +70571,7 @@ class JanelaRevisao(QDialog):
             )
         elif self.percentual_anterior is not None:
             self.ajuste_sugerido.setText(
-                f"Resultado anterior: "
-                f"{formatar_percentual(self.percentual_anterior, 1)} • "
-                "sem penalização por queda acentuada."
+                "Sem penalização por queda acentuada."
             )
         else:
             self.ajuste_sugerido.setText(
@@ -69794,12 +70592,14 @@ class JanelaRevisao(QDialog):
             self.botao_usar_sugestao.setText(
                 "Usar sugestão"
             )
+            self.botao_usar_sugestao.setEnabled(self._dados_validos() and self.agendar.isChecked())
 
     def data_proxima_alterada(self):
         if self._atualizando_data_sugerida:
             return
 
         self.sugestao_em_uso = False
+        self._atualizar_estado_data_r2()
 
         if hasattr(
             self,
@@ -69808,6 +70608,7 @@ class JanelaRevisao(QDialog):
             self.botao_usar_sugestao.setText(
                 "Usar sugestão"
             )
+            self.botao_usar_sugestao.setEnabled(self._dados_validos() and self.agendar.isChecked())
 
     def aplicar_sugestao(self):
         if not self.sugestao_atual:
@@ -69830,19 +70631,23 @@ class JanelaRevisao(QDialog):
         self.botao_usar_sugestao.setText(
             "Sugestão aplicada"
         )
+        self.botao_usar_sugestao.setEnabled(False)
+        self._atualizar_estado_data_r2()
 
     def alternar_agendamento(self, marcado):
-        self.proxima_revisao.setEnabled(
-            marcado
-        )
-        self.botao_usar_sugestao.setEnabled(
-            marcado
-        )
-        self.painel_sugestao.setEnabled(
-            marcado
-        )
+        self.painel_sugestao.setEnabled(marcado)
+        self.info_sem_agenda.setVisible(not marcado)
+        self.botao_usar_sugestao.setEnabled(marcado and self._dados_validos() and not self.sugestao_em_uso)
 
     def salvar(self):
+        if not self._dados_validos():
+            return
+        try:
+            self._salvar_validado()
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Registro de revisão", str(exc))
+
+    def _salvar_validado(self):
         if self.capitulo_id is not None:
             try:
                 if self.modo_edicao:
@@ -69913,158 +70718,298 @@ class JanelaRevisao(QDialog):
 
 
 class JanelaRevisoesCapitulo(QDialog):
-    """Histórico de um capítulo; usa a mesma JanelaRevisao manual dos tópicos."""
+    """Histórico do capítulo independente; persistência original preservada."""
     def __init__(self, capitulo_id, parent=None):
         super().__init__(parent)
         self.perfil_id = int(obter_concurso_ativo()[0])
         self.capitulo_id = int(capitulo_id)
-        self.unidade = _revisoes_capitulos_independentes.estado(
-            self.perfil_id, self.capitulo_id)
+        self.unidade = _revisoes_capitulos_independentes.estado(self.perfil_id, self.capitulo_id)
         if self.unidade is None:
-            raise ValueError("Este capítulo ainda não possui revisão independente.")
-        self.setWindowTitle("Revisões do capítulo — " + self.unidade['capitulo'])
-        self.resize(820, 540)
-        self.setMinimumSize(660, 390)
+            raise ValueError('Este capítulo ainda não possui revisão independente.')
+        self.setWindowTitle('Revisões do capítulo — ' + self.unidade['capitulo'])
+        self.resize(850, 465)
+        self.setMinimumSize(680, 400)
+        self.cyan, self.mint, self.gold, self.coral = _vighnareview_style(self)
+        # Acabamento exclusivo do histórico: não altera formulário nem temas globais.
+        claro = self.cyan == '#137b95'
+        escuro = self.cyan == '#8fcde0'
+        self._base_cartao_r1 = '#ffffff' if claro else '#20262e' if escuro else '#132633'
+        self._muted_r1 = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        self._claro_r1 = claro
+        header_color = '#354e60' if claro else '#d4e1e9'
+        self.setStyleSheet(self.styleSheet() + f'''
+            QDialog#vighnaReviewDialog QHeaderView::section {{
+                color:{header_color}; font-weight:700;
+            }}
+        ''')
         self.layout_raiz = QVBoxLayout(self)
-        self.layout_raiz.setContentsMargins(18, 16, 18, 16)
-        self.layout_raiz.setSpacing(10)
-        titulo = QLabel(self.unidade['capitulo'])
-        titulo.setObjectName('pageTitle')
-        self.layout_raiz.addWidget(titulo)
-        sub = QLabel(self.unidade['disciplina'] + ' › ' + self.unidade['topico'])
-        sub.setObjectName('pageSubtitle')
-        self.layout_raiz.addWidget(sub)
-        self.rotulo_resumo = QLabel('')
-        self.rotulo_resumo.setObjectName('sessionBadge')
-        self.layout_raiz.addWidget(self.rotulo_resumo)
+        self.layout_raiz.setContentsMargins(16, 13, 16, 13); self.layout_raiz.setSpacing(8)
+        self.layout_raiz.addWidget(_vighnareview_label('HISTÓRICO DE REVISÕES  /  CAPÍTULO INDEPENDENTE', 'eyebrow'))
+        self.layout_raiz.addWidget(_vighnareview_label(self.unidade['capitulo'], 'title'))
+        self.layout_raiz.addWidget(_vighnareview_label(self.unidade['disciplina'] + ' › ' + self.unidade['topico']))
+        cards = QHBoxLayout(); cards.setSpacing(7)
+        self.metricas = []
+        for idx, (titulo, role, acento, simbolo) in enumerate((
+                ('Último resultado', 'good', self.mint, 'target'),
+                ('Histórico', 'value', self.cyan, 'history'),
+                ('Próxima revisão', 'date', self.gold, 'calendar'))):
+            card, box = _vighnareview_card()
+            nome = f'rvMetricR1_{idx}'
+            card.setObjectName(nome)
+            base = QColor(self._base_cartao_r1)
+            cor = QColor(acento)
+            inicio = self._misturar_r1(base, cor, 0.085 if claro else 0.07)
+            fim = self._misturar_r1(base, cor, 0.025)
+            borda = self._misturar_r1(base, cor, 0.25 if claro else 0.22)
+            card.setStyleSheet(f'QFrame#{nome} {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {inicio.name()},stop:1 {fim.name()}); border:1px solid {borda.name()}; border-radius:10px; }}')
+            linha_metricas = QHBoxLayout(); linha_metricas.setSpacing(7)
+            textos = QVBoxLayout(); textos.setSpacing(5)
+            textos.addWidget(_vighnareview_label(titulo))
+            valor = _vighnareview_label('—', role); textos.addWidget(valor)
+            info = _vighnareview_label(''); textos.addWidget(info)
+            linha_metricas.addLayout(textos, 1)
+            icone = QLabel()
+            icone.setFixedSize(30, 30)
+            icone.setPixmap(self._pixmap_r1(simbolo, acento, 30, True))
+            icone.setAlignment(Qt.AlignCenter)
+            linha_metricas.addWidget(icone, 0, Qt.AlignVCenter)
+            box.addLayout(linha_metricas)
+            cards.addWidget(card, 1); self.metricas.append((valor, info))
+        self.layout_raiz.addLayout(cards)
+        card, bloco = _vighnareview_card()
+        linha = QHBoxLayout(); linha.addWidget(_vighnareview_label('Sessões realizadas', 'section'),1)
+        linha.addWidget(_vighnareview_label('Mais recentes primeiro')); bloco.addLayout(linha)
         self.tabela = QTableWidget()
         self.tabela.setColumnCount(5)
         self.tabela.setHorizontalHeaderLabels(('Data', 'Questões', 'Acertos', 'Resultado', 'Tempo líquido'))
         self.tabela.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tabela.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabela.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tabela.verticalHeader().hide()
+        self.tabela.setShowGrid(False); self.tabela.setAlternatingRowColors(True)
+        self.tabela.setMouseTracking(True); self.tabela.verticalHeader().hide()
+        fonte_cabecalho = self.tabela.horizontalHeader().font()
+        fonte_cabecalho.setWeight(QFont.DemiBold)
+        self.tabela.horizontalHeader().setFont(fonte_cabecalho)
         self.tabela.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.layout_raiz.addWidget(self.tabela, 1)
+        self.tabela.horizontalHeader().setSectionResizeMode(4, QHeaderView.Stretch)
+        self.tabela.setMinimumHeight(76)
+        from PySide6.QtWidgets import QStyledItemDelegate
+        cor = QColor(self.cyan)
+        class ResultadoDelegate(QStyledItemDelegate):
+            def paint(self, painter, option, index):
+                super().paint(painter, option, index)
+                if index.column() != 3:
+                    return
+                pct = index.data(Qt.UserRole + 1)
+                if pct is None:
+                    return
+                painter.save()
+                painter.setRenderHint(QPainter.Antialiasing, True)
+                rect = option.rect.adjusted(15, option.rect.height()-7, -15, -3)
+                painter.setPen(Qt.NoPen)
+                fundo = QColor(cor); fundo.setAlpha(45)
+                painter.setBrush(fundo); painter.drawRoundedRect(rect, 2, 2)
+                largura = round(rect.width()*max(0,min(100,float(pct)))/100)
+                if largura > 0:
+                    rect.setWidth(largura)
+                    grad = QLinearGradient(QPointF(rect.topLeft()), QPointF(rect.bottomLeft()))
+                    grad.setColorAt(0.0, cor.lighter(122))
+                    grad.setColorAt(0.42, cor)
+                    grad.setColorAt(1.0, cor.darker(122))
+                    painter.setBrush(QBrush(grad)); painter.drawRoundedRect(rect, 2, 2)
+                painter.restore()
+        self.tabela.setItemDelegateForColumn(3, ResultadoDelegate(self.tabela))
+        bloco.addWidget(self.tabela)
+        self.vazio = _vighnareview_label('Nenhuma revisão registrada ainda. Use Registrar revisão para começar.')
+        self.vazio.setAlignment(Qt.AlignCenter); bloco.addWidget(self.vazio)
+        self.rotulo_tempo = _vighnareview_label(''); bloco.addWidget(self.rotulo_tempo)
+        self.layout_raiz.addWidget(card, 1)
         botoes = QHBoxLayout()
-        self.botao_registrar = QPushButton('Registrar revisão manual')
-        self.botao_registrar.setObjectName('primaryButton')
-        self.botao_registrar.clicked.connect(self.registrar)
-        botoes.addWidget(self.botao_registrar)
-        self.botao_editar = QPushButton('Editar')
-        self.botao_editar.clicked.connect(self.editar)
-        botoes.addWidget(self.botao_editar)
-        self.botao_excluir = QPushButton('Excluir registro')
-        self.botao_excluir.clicked.connect(self.excluir)
-        botoes.addWidget(self.botao_excluir)
-        self.botao_prazo = QPushButton('Próxima data')
-        self.botao_prazo.clicked.connect(self.editar_data)
-        botoes.addWidget(self.botao_prazo)
+        self.botao_registrar = QPushButton('Registrar revisão'); self.botao_registrar.setProperty('rvPrimary', True)
+        self._botao_icone_r1(self.botao_registrar, 'plus', '#f0fbff')
+        self.botao_registrar.clicked.connect(self.registrar); botoes.addWidget(self.botao_registrar)
+        self.botao_editar = QPushButton('Editar'); self._botao_icone_r1(self.botao_editar, 'edit', self.cyan)
+        self.botao_editar.clicked.connect(self.editar); botoes.addWidget(self.botao_editar)
+        self.botao_excluir = QPushButton('Excluir registro'); self._botao_icone_r1(self.botao_excluir, 'trash', self.coral)
+        self.botao_excluir.clicked.connect(self.excluir); botoes.addWidget(self.botao_excluir)
+        self.botao_prazo = QPushButton('Alterar próxima data'); self._botao_icone_r1(self.botao_prazo, 'calendar', self.gold)
+        self.botao_prazo.clicked.connect(self.editar_data); botoes.addWidget(self.botao_prazo)
         botoes.addStretch(1)
-        fechar = QPushButton('Fechar')
-        fechar.clicked.connect(self.accept)
-        botoes.addWidget(fechar)
+        fechar = QPushButton('Fechar'); fechar.clicked.connect(self.accept); botoes.addWidget(fechar)
         self.layout_raiz.addLayout(botoes)
         self.tabela.itemSelectionChanged.connect(self._atualizar_acoes)
+        self.tabela.cellDoubleClicked.connect(lambda *_: self.editar())
         self.recarregar()
+        self.resize(850, max(470, min(650, 390 + 39 * len(self.historico))))
+
+    @staticmethod
+    def _misturar_r1(base, acento, peso):
+        return QColor(*(round(a*(1-peso)+b*peso) for a,b in zip(
+            (base.red(),base.green(),base.blue()), (acento.red(),acento.green(),acento.blue()))))
+
+    @staticmethod
+    def _pixmap_r1(tipo, cor, tamanho, badge=False):
+        # Vetores nativos Qt, sem dependência de fontes, assets ou ícones externos.
+        px = QPixmap(tamanho*2, tamanho*2)
+        px.setDevicePixelRatio(2.0)
+        px.fill(Qt.transparent)
+        p = QPainter(px)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.scale(tamanho/24.0, tamanho/24.0)
+        c = QColor(cor)
+        if badge:
+            fundo = QColor(c); fundo.setAlpha(23)
+            borda = QColor(c); borda.setAlpha(65)
+            p.setPen(QPen(borda, 0.8)); p.setBrush(fundo)
+            p.drawRoundedRect(QRectF(0.8, 0.8, 22.4, 22.4), 6, 6)
+            p.translate(3,3); p.scale(0.75,0.75)
+        pen = QPen(c, 1.7); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen); p.setBrush(Qt.NoBrush)
+        def linha(x1,y1,x2,y2): p.drawLine(QPointF(x1,y1),QPointF(x2,y2))
+        def ret(x,y,w,h,r=2): p.drawRoundedRect(QRectF(x,y,w,h),r,r)
+        if tipo == 'target':
+            p.drawEllipse(QRectF(3,3,18,18)); p.drawEllipse(QRectF(7,7,10,10)); p.drawEllipse(QRectF(10.5,10.5,3,3))
+        elif tipo == 'history':
+            ret(5,3,14,18); linha(8,7,16,7); linha(8,11,16,11); linha(8,15,13,15)
+        elif tipo == 'calendar':
+            ret(3.5,5,17,15); linha(3.5,10,20.5,10); linha(8,3,8,7); linha(16,3,16,7)
+            linha(8,15,10.5,17.5); linha(10.5,17.5,16,12.5)
+        elif tipo == 'plus':
+            linha(12,5,12,19); linha(5,12,19,12)
+        elif tipo == 'edit':
+            linha(5,19,5,15); linha(5,15,16,4); linha(16,4,20,8); linha(20,8,9,19); linha(9,19,5,19); linha(13.5,6.5,17.5,10.5)
+        elif tipo == 'trash':
+            linha(4,6,20,6); linha(9,3,15,3); linha(6,6,7,20); linha(7,20,17,20); linha(17,20,18,6); linha(10,10,10,16); linha(14,10,14,16)
+        p.end()
+        return px
+
+    def _botao_icone_r1(self, botao, tipo, cor):
+        icon = QIcon()
+        icon.addPixmap(self._pixmap_r1(tipo, cor, 16), QIcon.Normal)
+        c = QColor(self._muted_r1); c.setAlpha(110)
+        icon.addPixmap(self._pixmap_r1(tipo, c, 16), QIcon.Disabled)
+        botao.setIcon(icon); botao.setIconSize(QSize(16,16))
+
+    @staticmethod
+    def _tempo_texto(minutos):
+        h, m = divmod(int(minutos), 60)
+        return f'{h}h {m:02d}min' if h else f'{m} min'
 
     def recarregar(self):
-        self.historico = _revisoes_capitulos_independentes.listar_historico(
-            self.perfil_id, self.capitulo_id)
-        resumo = _revisoes_capitulos_independentes.resumo(
-            self.perfil_id, self.capitulo_id)
-        data = resumo['proxima_revisao']
-        texto_prazo = formatar_data(data) if data else 'a definir'
-        self.rotulo_resumo.setText(
-            f"{resumo['revisoes_totais']} revisão(ões)  ·  Próxima: {texto_prazo}" +
-            ('  ·  Agendamento suspenso' if not resumo['ativo'] else ''))
-        self.tabela.setRowCount(len(self.historico))
-        for linha, dado in enumerate(self.historico):
-            tempo = dado[9] if len(dado) > 9 else None
-            if tempo is None:
-                duracao_texto = '—'  # Registro anterior, sem duração informada.
-            else:
-                horas, minutos = divmod(int(tempo), 60)
-                duracao_texto = (f'{horas}h {minutos:02d}min' if horas
-                                else f'{minutos} min')
-                if len(dado) > 10 and not dado[10]:
-                    duracao_texto += ' · não somado'
-            valores = (formatar_data(dado[1]), str(dado[2]), str(dado[3]),
-                       formatar_percentual(dado[4]), duracao_texto)
-            for coluna, valor in enumerate(valores):
-                it = QTableWidgetItem(valor)
-                it.setTextAlignment(Qt.AlignCenter)
-                self.tabela.setItem(linha, coluna, it)
-            self.tabela.setRowHeight(linha, 33)
+        self.unidade = _revisoes_capitulos_independentes.estado(self.perfil_id, self.capitulo_id) or self.unidade
+        self.historico = _revisoes_capitulos_independentes.listar_historico(self.perfil_id, self.capitulo_id)
+        resumo = _revisoes_capitulos_independentes.resumo(self.perfil_id, self.capitulo_id)
+        self._ativo = bool(resumo['ativo'])
+        self._por_id = {int(r[0]): r for r in self.historico}
+        v, i = self.metricas[0]
+        pct = resumo['percentual_atual']; v.setText(formatar_percentual(pct) if pct is not None else '—')
+        if len(self.historico) >= 2:
+            delta = self.historico[0][4] - self.historico[1][4]
+            # Usar a precisão exibida para não mostrar seta com 0,0 p.p.
+            delta_exibido = round(delta, 1)
+            seta = '↗' if delta_exibido > 0 else '↘' if delta_exibido < 0 else '→'
+            acento = self.mint if delta_exibido > 0 else self.coral if delta_exibido < 0 else self._muted_r1
+            texto_delta = f'{delta_exibido:+.1f}' if delta_exibido else '0,0'
+            i.setText(f'{seta} {texto_delta.replace(".", ",")} p.p. ante o anterior')
+            i.setStyleSheet(f'color:{acento}; font-weight:600;')
+        else:
+            i.setText('Sem comparação anterior')
+            i.setStyleSheet(f'color:{self._muted_r1}; font-weight:400;')
+        v, i = self.metricas[1]; n = len(self.historico)
+        v.setText(f'{n} revisão' if n == 1 else f'{n} revisões'); i.setText(f'{sum(r[2] for r in self.historico)} questões registradas')
+        v, i = self.metricas[2]; data = resumo['proxima_revisao']
+        v.setText(formatar_data(data) if data else 'Sem data')
+        prazo = QDate.fromString(str(data or ''), 'yyyy-MM-dd')
+        dias = QDate.currentDate().daysTo(prazo) if prazo.isValid() else None
+        i.setText('Agendamento suspenso' if not self._ativo else 'A definir' if dias is None else 'Atrasada' if dias < 0 else 'Hoje' if dias == 0 else 'Revisão programada')
+        self.tabela.blockSignals(True)
+        try:
+            self.tabela.clearSelection(); self.tabela.setCurrentItem(None)
+            self.tabela.setRowCount(n)
+            for linha, dado in enumerate(self.historico):
+                tempo = dado[9] if len(dado)>9 else None
+                duracao = '—' if tempo is None else self._tempo_texto(tempo)
+                if tempo is not None and len(dado)>10 and not dado[10]: duracao += ' · não somado'
+                valores = (formatar_data(dado[1]), str(dado[2]), str(dado[3]), formatar_percentual(dado[4]), duracao)
+                for coluna, valor in enumerate(valores):
+                    item = QTableWidgetItem(valor); item.setTextAlignment(Qt.AlignCenter)
+                    item.setData(Qt.UserRole, int(dado[0]))
+                    if coluna == 3: item.setData(Qt.UserRole + 1, float(dado[4]))
+                    item.setToolTip(valor); self.tabela.setItem(linha, coluna, item)
+                self.tabela.setRowHeight(linha, 39)
+        finally:
+            self.tabela.blockSignals(False)
+        self.vazio.setVisible(not n); self.tabela.setVisible(bool(n))
+        altura_tabela = max(85, self.tabela.horizontalHeader().sizeHint().height() + 39*n + 8)
+        self.tabela.setMinimumHeight(min(altura_tabela, 136))
+        self.tabela.setMaximumHeight(altura_tabela if n < 8 else 16777215)
+        duracoes = [r[9] for r in self.historico if len(r)>9 and r[9] is not None]
+        total = self._tempo_texto(sum(duracoes)) if duracoes else '—'
+        somado = self._tempo_texto(sum(r[9] for r in self.historico if len(r)>10 and r[9] is not None and r[10])) if duracoes else '—'
+        self.rotulo_tempo.setText(f'Tempo líquido registrado: {total}' + (f'  ·  Contabilizado: {somado}' if duracoes and total != somado else '') + (f'  ·  {n-len(duracoes)} sem duração' if n>len(duracoes) else ''))
         self._atualizar_acoes()
 
     def _selecionada(self):
-        idx = self.tabela.currentRow()
-        return self.historico[idx] if 0 <= idx < len(self.historico) else None
+        selecao = self.tabela.selectionModel().selectedRows(0)
+        if len(selecao) != 1: return None
+        item = self.tabela.item(selecao[0].row(), 0)
+        return self._por_id.get(item.data(Qt.UserRole)) if item is not None else None
 
     def _atualizar_acoes(self):
         selecionada = self._selecionada() is not None
-        self.botao_editar.setEnabled(selecionada)
-        self.botao_excluir.setEnabled(selecionada)
-        self.botao_registrar.setEnabled(bool(self.unidade['ativo']))
+        self.botao_editar.setEnabled(selecionada); self.botao_excluir.setEnabled(selecionada)
+        self.botao_registrar.setEnabled(self._ativo)
 
     def _formulario(self, revisao=None):
-        dlg = JanelaRevisao(
-            self.unidade['topico_id'], self.unidade['capitulo'], self,
-            revisao=revisao, modo_edicao=(revisao is not None),
-            concurso_id=self.perfil_id, capitulo_id=self.capitulo_id)
+        dlg = JanelaRevisao(self.unidade['topico_id'], self.unidade['capitulo'], self,
+                            revisao=revisao, modo_edicao=revisao is not None,
+                            concurso_id=self.perfil_id, capitulo_id=self.capitulo_id)
         if dlg.exec() == QDialog.Accepted:
-            self.recarregar()
-            _notificar_dados_alterados_raiz(self, 'revisoes')
+            self.recarregar(); _notificar_dados_alterados_raiz(self, 'revisoes')
 
     def registrar(self):
-        self._formulario()
+        if self._ativo: self._formulario()
 
     def editar(self):
         revisao = self._selecionada()
-        if revisao is not None:
-            self._formulario(revisao)
+        if revisao is not None: self._formulario(revisao)
 
     def excluir(self):
         revisao = self._selecionada()
-        if revisao is None:
-            return
-        if QMessageBox.question(
-            self, 'Excluir revisão do capítulo',
-            'Excluir este registro de revisão? O tópico pai não será alterado.',
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
-        ) != QMessageBox.Yes:
-            return
-        _revisoes_capitulos_independentes.excluir(
-            self.perfil_id, self.capitulo_id, revisao[0])
-        self.recarregar()
-        _notificar_dados_alterados_raiz(self, 'revisoes')
+        if revisao is None: return
+        if QMessageBox.question(self, 'Excluir revisão do capítulo',
+            f'Excluir a revisão de {formatar_data(revisao[1])}, com {revisao[2]} questões e {revisao[3]} acertos?\n\nO tópico pai e a próxima data não serão alterados.',
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes: return
+        try:
+            _revisoes_capitulos_independentes.excluir(self.perfil_id, self.capitulo_id, revisao[0])
+        except (ValueError, OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, 'Excluir revisão', str(exc)); return
+        self.recarregar(); _notificar_dados_alterados_raiz(self, 'revisoes')
 
     def editar_data(self):
         estado = _revisoes_capitulos_independentes.estado(self.perfil_id, self.capitulo_id)
-        dlg = QDialog(self)
-        dlg.setWindowTitle('Próxima revisão do capítulo')
-        box = QVBoxLayout(dlg)
-        box.addWidget(QLabel('Data independente deste capítulo:'))
-        editor = QDateEdit()
-        editor.setCalendarPopup(True)
-        editor.setDisplayFormat('dd/MM/yyyy')
+        if not estado: return
+        dlg = QDialog(self); _vighnareview_style(dlg)
+        dlg.setWindowTitle('Próxima revisão do capítulo'); dlg.resize(420, 200)
+        box = QVBoxLayout(dlg); box.addWidget(_vighnareview_label('Próxima revisão', 'title'))
+        box.addWidget(_vighnareview_label(self.unidade['capitulo'] + ' · Data independente'))
+        editor = QDateEdit(); editor.setCalendarPopup(True); editor.setDisplayFormat('dd/MM/yyyy')
         atual = QDate.fromString(str(estado.get('proxima_revisao') or ''), 'yyyy-MM-dd')
-        editor.setDate(atual if atual.isValid() else QDate.currentDate().addDays(7))
-        box.addWidget(editor)
-        limpar = QCheckBox('Sem data programada')
-        limpar.toggled.connect(lambda marcado: editor.setEnabled(not marcado))
-        box.addWidget(limpar)
+        editor.setDate(atual if atual.isValid() else QDate.currentDate().addDays(7)); box.addWidget(editor)
+        limpar = QCheckBox('Sem data programada'); limpar.setChecked(not atual.isValid()); editor.setEnabled(atual.isValid())
+        limpar.toggled.connect(lambda marcado: editor.setEnabled(not marcado)); box.addWidget(limpar)
+        if not estado['ativo']: box.addWidget(_vighnareview_label('Agendamento suspenso: a data será preservada até reativação.'))
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
-        buttons.accepted.connect(dlg.accept)
-        buttons.rejected.connect(dlg.reject)
-        box.addWidget(buttons)
+        buttons.button(QDialogButtonBox.Save).setText('Salvar data'); buttons.button(QDialogButtonBox.Save).setProperty('rvPrimary', True)
+        buttons.button(QDialogButtonBox.Cancel).setText('Cancelar')
+        buttons.accepted.connect(dlg.accept); buttons.rejected.connect(dlg.reject); box.addWidget(buttons)
         if dlg.exec() == QDialog.Accepted:
-            _revisoes_capitulos_independentes.atualizar_proxima(
-                self.perfil_id, self.capitulo_id,
-                None if limpar.isChecked() else editor.date().toString('yyyy-MM-dd'))
-            self.recarregar()
-            _notificar_dados_alterados_raiz(self, 'revisoes')
+            data = None if limpar.isChecked() else editor.date().toString('yyyy-MM-dd')
+            if data == (estado.get('proxima_revisao') or None): return
+            try: _revisoes_capitulos_independentes.atualizar_proxima(self.perfil_id, self.capitulo_id, data)
+            except (ValueError, OSError, sqlite3.Error) as exc:
+                QMessageBox.warning(self, 'Próxima revisão', str(exc)); return
+            self.recarregar(); _notificar_dados_alterados_raiz(self, 'revisoes')
 
 
 class JanelaNovoTopicoEstruturado(QDialog):
@@ -70078,75 +71023,162 @@ class JanelaNovoTopicoEstruturado(QDialog):
         self.permite_capitulo = not eh_disciplina_ctb(self.disciplina_nome)
 
         self.setWindowTitle("Adicionar tópico")
-        self.resize(760, 235 if self.permite_capitulo else 205)
-        self.setMinimumWidth(660)
+        self.setMinimumWidth(560)
+        self.resize(720, 365 if self.permite_capitulo else 280)
+        self._cyan, self._mint, self._gold, self._coral = _vighnareview_style(self)
+        self.setObjectName('vighnaTopicCreateDialog')
+        claro = self._cyan == '#137b95'
+        escuro = self._cyan == '#8fcde0'
+        campo = '#eef3f7' if claro else '#192028' if escuro else '#0e1d2a'
+        borda = '#c7d5df' if claro else '#3b4651' if escuro else '#294858'
+        muted = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        texto = '#183040' if claro else '#edf2f5' if escuro else '#e8f0f5'
+        self._muted = muted
+        base = '#ffffff' if claro else '#20262e' if escuro else '#132633'
+        self._base = QColor(base)
+        self.setStyleSheet(self.styleSheet().replace('vighnaReviewDialog','vighnaTopicCreateDialog') + f'''
+            QDialog#vighnaTopicCreateDialog QLineEdit {{
+                background:{campo}; color:{texto}; border:1px solid {borda};
+                border-radius:7px; padding:7px 10px; min-height:22px;
+                selection-background-color:#1a7490; selection-color:#ffffff;
+            }}
+            QDialog#vighnaTopicCreateDialog QLineEdit:hover {{ border-color:{self._cyan}; }}
+            QDialog#vighnaTopicCreateDialog QLineEdit:focus {{ border-color:{self._cyan}; }}
+            QDialog#vighnaTopicCreateDialog QLabel[topicRole="discipline"] {{
+                color:{self._gold}; font-weight:600; font-size:9pt;
+            }}
+            QDialog#vighnaTopicCreateDialog QLabel[topicRole="optional"] {{
+                color:{self._muted}; font-size:9pt;
+            }}
+            QDialog#vighnaTopicCreateDialog QLabel[topicRole="required"] {{
+                color:{self._cyan}; font-size:9pt;
+            }}
+        ''')
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 18)
-        layout.setSpacing(12)
+        layout.setContentsMargins(17, 14, 17, 14)
+        layout.setSpacing(8)
+        topo = QHBoxLayout()
+        topo.addWidget(_vighnareview_label('ARQUIVO NEURAL  /  CADASTRO', 'eyebrow'), 1)
+        disciplina = _vighnareview_label(self.disciplina_nome or 'Disciplina')
+        disciplina.setProperty('topicRole', 'discipline')
+        disciplina.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        topo.addWidget(disciplina, 1)
+        layout.addLayout(topo)
 
-        titulo = QLabel("Adicionar tópico")
-        titulo.setObjectName("pageTitle")
-        layout.addWidget(titulo)
+        layout.addWidget(_vighnareview_label('Adicionar tópico', 'title'))
+        descricao = ('Organize o conteúdo da disciplina em um tópico e, se desejar, seu primeiro capítulo.'
+                     if self.permite_capitulo else
+                     'No CTB, o capítulo legal é cadastrado diretamente como tópico estrutural.')
+        layout.addWidget(_vighnareview_label(descricao))
 
-        if self.permite_capitulo:
-            subtitulo = QLabel(
-                "Informe o título do tópico e, se desejar, já cadastre o primeiro capítulo. "
-                "Quando existir ao menos um capítulo, o Vighna exibirá o botão + ao lado do tópico."
-            )
-        else:
-            subtitulo = QLabel(
-                "No CTB, o capítulo legal é cadastrado diretamente como tópico estrutural."
-            )
-        subtitulo.setObjectName("pageSubtitle")
-        subtitulo.setWordWrap(True)
-        layout.addWidget(subtitulo)
-
-        campos = QGridLayout()
-        campos.setHorizontalSpacing(12)
-        campos.setVerticalSpacing(5)
-
-        rotulo_topico = QLabel("Título / tópico")
-        rotulo_topico.setObjectName("fieldLabel")
-        self.campo_topico = QLineEdit()
-        self.campo_topico.setPlaceholderText(
-            "Ex.: TÍTULO II — Dos Direitos e Garantias Fundamentais"
-        )
-        self.campo_topico.setClearButtonEnabled(True)
-
-        campos.addWidget(rotulo_topico, 0, 0)
-        campos.addWidget(self.campo_topico, 1, 0)
+        card, bloco = self._cartao_topico('topic', self._cyan)
+        self._cabecalho_topico(bloco, 'Título / tópico' if self.permite_capitulo else 'Capítulo legal / tópico',
+                               'topic', self._cyan, 'Obrigatório', False)
+        self.campo_topico = self._campo_topico('Nome do tópico ou título do conteúdo' if self.permite_capitulo
+                                              else 'Ex.: CAPÍTULO III — Das Normas Gerais de Circulação e Conduta',
+                                              'Título / tópico')
+        bloco.addWidget(self.campo_topico)
+        layout.addWidget(card)
 
         if self.permite_capitulo:
-            rotulo_capitulo = QLabel("Capítulo inicial (opcional)")
-            rotulo_capitulo.setObjectName("fieldLabel")
-            self.campo_capitulo = QLineEdit()
-            self.campo_capitulo.setPlaceholderText(
-                "Ex.: CAPÍTULO I — Dos Direitos e Deveres Individuais e Coletivos"
-            )
-            self.campo_capitulo.setClearButtonEnabled(True)
-            campos.addWidget(rotulo_capitulo, 0, 1)
-            campos.addWidget(self.campo_capitulo, 1, 1)
-            campos.setColumnStretch(0, 1)
-            campos.setColumnStretch(1, 1)
+            card, bloco = self._cartao_topico('chapter', self._gold)
+            self._cabecalho_topico(bloco, 'Capítulo inicial', 'chapter', self._gold, 'Opcional', True)
+            self.campo_capitulo = self._campo_topico('Nome do primeiro capítulo', 'Capítulo inicial')
+            bloco.addWidget(self.campo_capitulo)
+            bloco.addWidget(_vighnareview_label('Ficará vinculado ao tópico acima. Você pode adicionar capítulos depois.'))
+            layout.addWidget(card)
         else:
             self.campo_capitulo = None
-            campos.setColumnStretch(0, 1)
 
-        layout.addLayout(campos)
-
-        botoes = QDialogButtonBox(
-            QDialogButtonBox.Save | QDialogButtonBox.Cancel
-        )
-        botao_salvar = botoes.button(QDialogButtonBox.Save)
-        if botao_salvar is not None:
-            botao_salvar.setText("Adicionar")
-            botao_salvar.setObjectName("primaryButton")
+        botoes = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        self.botao_salvar = botoes.button(QDialogButtonBox.Save)
+        self.botao_salvar.setText('Adicionar tópico')
+        self.botao_salvar.setProperty('rvPrimary', True)
+        self.botao_salvar.setIcon(QIcon(self._icone_topico('plus', '#f0fbff', 16)))
+        self.botao_salvar.setIconSize(QSize(16, 16))
+        self.botao_salvar.setDefault(True)
+        cancelar = botoes.button(QDialogButtonBox.Cancel)
+        cancelar.setText('Cancelar')
+        cancelar.setAutoDefault(False)
         botoes.accepted.connect(self.validar_e_aceitar)
         botoes.rejected.connect(self.reject)
-        layout.addWidget(botoes)
-
+        linha = QHBoxLayout()
+        self.status_cadastro = _vighnareview_label('')
+        linha.addWidget(self.status_cadastro, 1)
+        linha.addWidget(botoes)
+        layout.addLayout(linha)
+        self.campo_topico.textChanged.connect(self._atualizar_cadastro)
+        if self.campo_capitulo is not None:
+            self.campo_capitulo.textChanged.connect(self._atualizar_cadastro)
+        self._atualizar_cadastro()
         self.campo_topico.setFocus()
+
+    def _cartao_topico(self, tipo, acento):
+        card, bloco = _vighnareview_card()
+        nome = 'topicCreateCard_' + tipo
+        card.setObjectName(nome)
+        c = QColor(acento)
+        inicio = JanelaRevisoesCapitulo._misturar_r1(self._base, c, 0.055)
+        fim = JanelaRevisoesCapitulo._misturar_r1(self._base, c, 0.015)
+        borda = JanelaRevisoesCapitulo._misturar_r1(self._base, c, 0.22)
+        card.setStyleSheet(f'QFrame#{nome} {{ background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {inicio.name()},stop:1 {fim.name()}); border:1px solid {borda.name()}; border-radius:10px; }}')
+        bloco.setContentsMargins(13, 10, 13, 10)
+        bloco.setSpacing(6)
+        return card, bloco
+
+    def _cabecalho_topico(self, bloco, texto, tipo, cor, estado, opcional):
+        linha = QHBoxLayout(); linha.setSpacing(7)
+        icone = QLabel()
+        icone.setFixedSize(20, 20)
+        icone.setPixmap(self._icone_topico(tipo, cor, 20))
+        icone.setAlignment(Qt.AlignCenter)
+        linha.addWidget(icone)
+        linha.addWidget(_vighnareview_label(texto, 'section'), 1)
+        badge = _vighnareview_label(estado)
+        badge.setProperty('topicRole', 'optional' if opcional else 'required')
+        linha.addWidget(badge)
+        bloco.addLayout(linha)
+
+    def _campo_topico(self, dica, nome):
+        campo = QLineEdit()
+        campo.setPlaceholderText(dica)
+        campo.setAccessibleName(nome)
+        campo.setClearButtonEnabled(True)
+        from PySide6.QtGui import QPalette
+        pal = campo.palette()
+        pal.setColor(QPalette.PlaceholderText, QColor(self._muted))
+        campo.setPalette(pal)
+        return campo
+
+    @staticmethod
+    def _icone_topico(tipo, cor, tamanho):
+        px = QPixmap(2*tamanho, 2*tamanho)
+        px.setDevicePixelRatio(2.0); px.fill(Qt.transparent)
+        p = QPainter(px); p.setRenderHint(QPainter.Antialiasing, True)
+        p.scale(tamanho/24.0, tamanho/24.0)
+        pen = QPen(QColor(cor), 1.65); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(pen); p.setBrush(Qt.NoBrush)
+        def linha(x1,y1,x2,y2): p.drawLine(QPointF(x1,y1),QPointF(x2,y2))
+        if tipo == 'topic':
+            path = QPainterPath(QPointF(12,3)); path.lineTo(21,12); path.lineTo(12,21); path.lineTo(3,12); path.closeSubpath()
+            p.drawPath(path)
+            linha(9,12,15,12)
+        elif tipo == 'chapter':
+            linha(5,3,5,16); linha(5,16,12,16)
+            p.drawRoundedRect(QRectF(12,7,9,13),1.7,1.7)
+            linha(14.5,11,18.5,11); linha(14.5,14,18.5,14)
+        elif tipo == 'plus':
+            linha(12,5,12,19); linha(5,12,19,12)
+        p.end()
+        return px
+
+    def _atualizar_cadastro(self):
+        nome = self.campo_topico.text().strip()
+        capitulo = self.campo_capitulo.text().strip() if self.campo_capitulo is not None else ''
+        self.botao_salvar.setEnabled(bool(nome))
+        self.botao_salvar.setText('Adicionar tópico e capítulo' if nome and capitulo else 'Adicionar tópico')
+        self.status_cadastro.setText('Pronto para cadastrar' if nome else 'Informe o título para continuar.')
 
     def validar_e_aceitar(self):
         nome_topico = self.campo_topico.text().strip()
@@ -70178,81 +71210,144 @@ class JanelaCapitulosTopico(QDialog):
         self.dados_capitulos = []
 
         self.setWindowTitle(f"Capítulos — {self.nome_topico}")
-        self.resize(900, 560)
+        self.resize(900, 615)
         self.setMinimumSize(720, 430)
-
+        self._cyan, self._mint, self._gold, self._coral = _vighnareview_style(self)
+        self.setObjectName('vighnaChaptersDialog')
+        claro = self._cyan == '#137b95'
+        escuro = self._cyan == '#8fcde0'
+        edge = '#c7d5df' if claro else '#3b4651' if escuro else '#294858'
+        muted = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        card = '#ffffff' if claro else '#20262e' if escuro else '#132633'
+        self._muted = muted
+        self.setStyleSheet(self.styleSheet().replace('vighnaReviewDialog','vighnaChaptersDialog') + f"""
+            QDialog#vighnaChaptersDialog QLabel[chapRole="total"] {{ color:{self._cyan}; font-weight:700; font-size:16pt; }}
+            QDialog#vighnaChaptersDialog QLabel[chapRole="active"] {{ color:{self._mint}; font-weight:700; font-size:16pt; }}
+            QDialog#vighnaChaptersDialog QLabel[chapRole="off"] {{ color:{muted}; font-weight:700; font-size:16pt; }}
+            QDialog#vighnaChaptersDialog QLabel[chapRole="notice"] {{ color:{self._gold}; font-size:9pt; }}
+            QDialog#vighnaChaptersDialog QLabel[chapRole="selected"] {{ color:{self._cyan}; font-weight:600; }}
+            QDialog#vighnaChaptersDialog QFrame#chapterDivider {{ background:{edge}; border:0; }}
+            QDialog#vighnaChaptersDialog QTableWidget {{ border-radius:7px; outline:0; }}
+            QDialog#vighnaChaptersDialog QTableWidget::item {{ padding:5px 10px; border-bottom:1px solid {edge}; }}
+            QDialog#vighnaChaptersDialog QHeaderView::section {{ padding:7px 10px; font-weight:600; }}
+            QDialog#vighnaChaptersDialog QWidget#chapterStarHost,
+            QDialog#vighnaChaptersDialog QWidget#chapterStars {{ background:transparent; border:0; }}
+            QDialog#vighnaChaptersDialog QPushButton[chapAction="state"]:enabled {{ color:{self._gold}; }}
+        """)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 18, 22, 20)
-        layout.setSpacing(12)
+        layout.setContentsMargins(18, 15, 18, 14)
+        layout.setSpacing(8)
 
-        cabecalho = QHBoxLayout()
-        titulos = QVBoxLayout()
-        titulo = QLabel(self.nome_topico)
-        titulo.setObjectName("pageTitle")
-        subtitulo = QLabel(
-            "Capítulos internos deste título. A dificuldade e o estado são definidos para o perfil atual."
-        )
-        subtitulo.setObjectName("pageSubtitle")
-        subtitulo.setWordWrap(True)
+        topo = QHBoxLayout()
+        topo.setSpacing(10)
+        titulos = QVBoxLayout(); titulos.setSpacing(4)
+        titulos.addWidget(_vighnareview_label('ARQUIVO NEURAL  /  CAPÍTULOS', 'eyebrow'))
+        titulo = _vighnareview_label(self.nome_topico, 'title')
+        titulo.setTextFormat(Qt.PlainText)
         titulos.addWidget(titulo)
-        titulos.addWidget(subtitulo)
-        cabecalho.addLayout(titulos, 1)
-
-        adicionar = QPushButton("+ Adicionar capítulo")
-        adicionar.setObjectName("primaryButton")
-        adicionar.setFixedHeight(34)
+        titulos.addWidget(_vighnareview_label('Gerencie os capítulos deste tópico no perfil atual.'))
+        topo.addLayout(titulos, 1)
+        adicionar = QPushButton('Adicionar capítulo')
+        adicionar.setProperty('rvPrimary', True)
+        adicionar.setIcon(QIcon(JanelaNovoTopicoEstruturado._icone_topico('plus', '#f0fbff', 16)))
+        adicionar.setIconSize(QSize(16,16))
+        adicionar.setAutoDefault(False)
         adicionar.clicked.connect(self.novo_capitulo)
-        cabecalho.addWidget(adicionar)
+        topo.addWidget(adicionar, 0, Qt.AlignVCenter)
+        layout.addLayout(topo)
 
-        self.botao_renomear = QPushButton("Renomear")
-        self.botao_renomear.setObjectName("toolbarButton")
-        self.botao_renomear.setFixedHeight(34)
-        self.botao_renomear.clicked.connect(self.renomear_capitulo_selecionado)
-        cabecalho.addWidget(self.botao_renomear)
+        resumo, _ = _vighnareview_card()
+        resumo.setObjectName('chapterSummary')
+        caixa = resumo.layout()
+        caixa.setContentsMargins(12, 7, 12, 7)
+        linha = QHBoxLayout(); linha.setSpacing(14)
+        self._contadores_cap = []
+        for i, (rotulo, role) in enumerate((('Total de capítulos','total'),('Ativos','active'),('Desligados','off'))):
+            if i:
+                divisor = QFrame(); divisor.setObjectName('chapterDivider'); divisor.setFixedWidth(1)
+                linha.addWidget(divisor)
+            bloco = QHBoxLayout(); bloco.setSpacing(10)
+            valor = _vighnareview_label('0'); valor.setProperty('chapRole',role)
+            valor.setWordWrap(False)
+            bloco.addWidget(valor)
+            bloco.addWidget(_vighnareview_label(rotulo),1)
+            self._contadores_cap.append(valor)
+            linha.addLayout(bloco,1)
+        caixa.addLayout(linha)
+        layout.addWidget(resumo)
 
-        self.botao_estado = QPushButton("Desligar capítulo")
-        self.botao_estado.setObjectName("toolbarButton")
-        self.botao_estado.setFixedHeight(34)
-        self.botao_estado.clicked.connect(self.alternar_estado_capitulo_selecionado)
-        cabecalho.addWidget(self.botao_estado)
-        layout.addLayout(cabecalho)
-
-        aviso = QLabel(
-            "A desativação preserva o capítulo e sua dificuldade; ele pode ser reativado a qualquer momento."
-        )
-        aviso.setObjectName("infoNotice")
-        aviso.setWordWrap(True)
-        layout.addWidget(aviso)
+        painel, corpo = _vighnareview_card()
+        corpo.setContentsMargins(12, 8, 12, 8); corpo.setSpacing(6)
+        barra = QHBoxLayout()
+        barra.addWidget(_vighnareview_label('Capítulos cadastrados','section'),1)
+        dica = _vighnareview_label('Clique nas estrelas para ajustar a dificuldade.')
+        dica.setWordWrap(False)
+        barra.addWidget(dica)
+        corpo.addLayout(barra)
 
         self.tabela = QTableWidget()
         self.tabela.setColumnCount(3)
-        self.tabela.setHorizontalHeaderLabels([
-            "Capítulo",
-            "Dificuldade",
-            "Estado",
-        ])
+        self.tabela.setHorizontalHeaderLabels(['Capítulo', 'Dificuldade', 'Estado'])
         self.tabela.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tabela.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabela.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tabela.setAlternatingRowColors(True)
         self.tabela.setShowGrid(False)
+        self.tabela.setWordWrap(False)
+        self.tabela.setTextElideMode(Qt.ElideRight)
         self.tabela.verticalHeader().setVisible(False)
-        self.tabela.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tabela.setColumnWidth(1, 165)
-        self.tabela.setColumnWidth(2, 120)
+        cab = self.tabela.horizontalHeader()
+        cab.setSectionResizeMode(0, QHeaderView.Stretch)
+        cab.setSectionResizeMode(1, QHeaderView.Fixed)
+        cab.setSectionResizeMode(2, QHeaderView.Fixed)
+        self.tabela.setColumnWidth(1, 170)
+        self.tabela.setColumnWidth(2, 132)
+        self.tabela.horizontalHeaderItem(0).setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.tabela.itemSelectionChanged.connect(self.atualizar_botoes)
-        layout.addWidget(self.tabela, 1)
+        corpo.addWidget(self.tabela,1)
+        self._vazio_cap = _vighnareview_label('Nenhum capítulo cadastrado. Use “Adicionar capítulo” para começar.')
+        self._vazio_cap.setAlignment(Qt.AlignCenter)
+        corpo.addWidget(self._vazio_cap)
+        layout.addWidget(painel,1)
 
-        botoes = QDialogButtonBox(QDialogButtonBox.Close)
-        botoes.rejected.connect(self.reject)
-        botoes.accepted.connect(self.accept)
-        layout.addWidget(botoes)
+        aviso = _vighnareview_label('Desligar é temporário: o capítulo e a dificuldade são preservados.')
+        aviso.setProperty('chapRole','notice')
+        layout.addWidget(aviso)
+        rodape = QHBoxLayout(); rodape.setSpacing(7)
+        self._selecao_cap = _vighnareview_label('Selecione um capítulo para gerenciar.')
+        self._selecao_cap.setProperty('chapRole','selected')
+        self._selecao_cap.setTextFormat(Qt.PlainText)
+        rodape.addWidget(self._selecao_cap,1)
+        self.botao_renomear = QPushButton('Renomear')
+        self.botao_renomear.setAutoDefault(False)
+        self.botao_renomear.clicked.connect(self.renomear_capitulo_selecionado)
+        rodape.addWidget(self.botao_renomear)
+        self.botao_estado = QPushButton('Desligar capítulo')
+        self.botao_estado.setProperty('chapAction','state')
+        self.botao_estado.setAutoDefault(False)
+        self.botao_estado.clicked.connect(self.alternar_estado_capitulo_selecionado)
+        rodape.addWidget(self.botao_estado)
+        fechar = QPushButton('Fechar')
+        fechar.setAutoDefault(False)
+        fechar.clicked.connect(self.reject)
+        rodape.addWidget(fechar)
+        layout.addLayout(rodape)
 
         self.carregar_capitulos()
+        self.tabela.setFocus()
 
     def carregar_capitulos(self):
+        selecionado = self.obter_capitulo_selecionado()[0]
         self.dados_capitulos = listar_capitulos_topico(self.topico_id)
-        self.tabela.setRowCount(len(self.dados_capitulos))
+        total = len(self.dados_capitulos)
+        desligados = sum(bool(dado[4]) for dado in self.dados_capitulos)
+        for indicador, valor in zip(self._contadores_cap, (total, total-desligados, desligados)):
+            indicador.setText(str(valor))
+        self._vazio_cap.setVisible(total == 0)
+        self.tabela.blockSignals(True)
+        self.tabela.clearSelection()
+        self.tabela.setRowCount(total)
+        restaurar = -1
 
         for linha, dado in enumerate(self.dados_capitulos):
             capitulo_id, nome, _ordem, dificuldade, pausado = dado
@@ -70261,6 +71356,9 @@ class JanelaCapitulosTopico(QDialog):
             item_nome = QTableWidgetItem(nome)
             item_nome.setData(Qt.UserRole, capitulo_id)
             item_nome.setData(Qt.UserRole + 1, pausado)
+            item_nome.setToolTip(nome)
+            if capitulo_id == selecionado:
+                restaurar = linha
             self.tabela.setItem(linha, 0, item_nome)
 
             seletor = SeletorEstrelas(
@@ -70278,27 +71376,31 @@ class JanelaCapitulosTopico(QDialog):
                 seletor.setToolTip(
                     "Capítulo desligado. Reative-o para alterar a dificuldade."
                 )
-            self.tabela.setCellWidget(linha, 1, seletor)
+            seletor.setObjectName('chapterStars')
+            seletor.setAccessibleName(f'Dificuldade de {nome}')
+            host = QWidget(); host.setObjectName('chapterStarHost')
+            estrelas = QHBoxLayout(host); estrelas.setContentsMargins(0, 0, 0, 0)
+            estrelas.addWidget(seletor, 0, Qt.AlignCenter)
+            self.tabela.setCellWidget(linha, 1, host)
 
-            item_estado = QTableWidgetItem("Desligado" if pausado else "Ativo")
+            item_estado = QTableWidgetItem("●  Desligado" if pausado else "●  Ativo")
             item_estado.setTextAlignment(Qt.AlignCenter)
             self.tabela.setItem(linha, 2, item_estado)
 
+            item_estado.setForeground(QBrush(QColor(self._muted if pausado else self._mint)))
             if pausado:
-                for coluna in (0, 2):
-                    aplicar_destaque_tabela(
-                        self.tabela.item(linha, coluna),
-                        "inativo",
-                        True
-                    )
+                item_nome.setForeground(QBrush(QColor(self._muted)))
 
-            self.tabela.setRowHeight(linha, 34)
+            self.tabela.setRowHeight(linha, 35)
 
+        if restaurar >= 0:
+            self.tabela.selectRow(restaurar)
+        self.tabela.blockSignals(False)
         self.atualizar_botoes()
 
     def obter_capitulo_selecionado(self):
         linha = self.tabela.currentRow()
-        if linha < 0:
+        if linha < 0 or not self.tabela.selectedItems():
             return None, None, False
         item = self.tabela.item(linha, 0)
         if item is None:
@@ -70310,8 +71412,10 @@ class JanelaCapitulosTopico(QDialog):
         )
 
     def atualizar_botoes(self):
-        capitulo_id, _nome, pausado = self.obter_capitulo_selecionado()
+        capitulo_id, nome, pausado = self.obter_capitulo_selecionado()
         habilitado = capitulo_id is not None
+        self._selecao_cap.setText('Selecionado: ' + nome if habilitado else 'Selecione um capítulo para gerenciar.')
+        self._selecao_cap.setToolTip(nome if habilitado else '')
         self.botao_renomear.setEnabled(habilitado)
         self.botao_estado.setEnabled(habilitado)
         self.botao_estado.setText(
@@ -72548,7 +73652,7 @@ class CentralIntegradaTopico(JanelaTopico):
     continua no gestor do banco. Registro externo reutiliza JanelaRevisao.
     """
 
-    _ABAS = {"resumo": 0, "estudar": 1, "questoes": 2, "historico": 3}
+    _ABAS = {"resumo": 0, "estudar": 1, "historico": 2}
 
     def __init__(
         self, topico_id, nome_topico, parent=None,
@@ -72569,17 +73673,15 @@ class CentralIntegradaTopico(JanelaTopico):
             self._criar_secao_estudar_e03(),
             "Estudar",
         )
-        self.topico_tabs.insertTab(
-            2, self._criar_secao_questoes_e04(), "Questões"
-        )
-        self.topico_tabs.setTabText(3, "Histórico")
+        # M2: nao construir a antiga pagina de consulta de questoes.
+        self.topico_tabs.setTabText(self._ABAS["historico"], "Histórico")
         self._preparar_historico_e04()
         self.topico_tabs.currentChanged.connect(self._aba_alterada_e04)
-        self.topico_tabs.tabBar().show()
-        self.topico_tabs.setDocumentMode(True)
+        self.topico_tabs.tabBar().hide()
+        self.topico_tabs.setDocumentMode(False)
 
         # Na janela antiga o atalho de Historico apontava para a aba 1.
-        # Em E01 Historico passa a ser a aba 3.
+        # M2: Historico passa a ser a terceira pagina (indice 2).
         self.proximo_historico_btn.clicked.disconnect()
         self.proximo_historico_btn.clicked.connect(
             lambda: self.selecionar_secao("historico")
@@ -72607,7 +73709,108 @@ class CentralIntegradaTopico(JanelaTopico):
         self._aplicar_estilo_navegacao()
         # E05: identidade visual, foco e navegacao; nenhuma regra de estudo.
         self._configurar_ergonomia_e05()
+        self._central_m1_estilo()
+        self._central_m2_contexto()
+        self._central_m2r1_atualizar_agenda()
+        # Bloqueio restrito a esta janela e seus widgets/popup internos.
+        # A instalacao no QApplication cobre filhos criados posteriormente,
+        # incluindo viewports e editores; Qt remove o filtro ao destruir self.
+        QApplication.instance().installEventFilter(self)
         self.selecionar_secao(aba_inicial)
+
+    def eventFilter(self, observado, evento):
+        if evento.type() == QEvent.ToolTip and self.isVisible() and isinstance(observado, QWidget):
+            alvo = observado
+            while alvo is not None:
+                if alvo is self:
+                    from PySide6.QtWidgets import QToolTip
+                    QToolTip.hideText()
+                    evento.accept()
+                    return True
+                # Janelas independentes, como o resolvedor, mantem seus tooltips.
+                if isinstance(alvo, (QDialog, QMainWindow)):
+                    break
+                alvo = alvo.parentWidget()
+        return super().eventFilter(observado, evento)
+
+    def _central_m2r1_ajuda_indicadores(self):
+        linhas = []
+        for barra in self._topic_metric_bars.values():
+            rotulo = barra.parentWidget().findChild(QLabel, "topicDomainComponentLabelModern")
+            if rotulo is not None:
+                linhas.append(rotulo.text() + ": " + barra.toolTip())
+        observacao = self.dominio_observacao_visual.text()
+        if observacao:
+            linhas.append(observacao)
+        QMessageBox.information(self, "Dimensões do índice Vighna", "\n\n".join(linhas) + "\n\nA referência de 50/100 é exclusivamente visual. O índice não equivale à taxa bruta de acertos.")
+
+    def _central_m2r1_atualizar_agenda(self):
+        atraso = getattr(self, "_central_m2r1_atraso", None)
+        if atraso is None:
+            return
+        import re
+        m = re.search(r"venceu há (\d+) dia\(s\)", self.proximo_texto.text())
+        n = int(m.group(1)) if m and self.proximo_status.property("scheduleState") == "overdue" else 0
+        atraso.setText(f"{n} {'dia' if n == 1 else 'dias'} de atraso" if n else "")
+        atraso.setVisible(bool(n))
+        self.proximo_status.setVisible(not bool(n))
+        self._central_m6_agenda_caption.setVisible(bool(n))
+        self._central_m6_data_caption.setVisible(self.proximo_data.text().strip() not in ("", "—"))
+        descricao = self.proximo_texto.text()
+        if n:
+            descricao = re.sub(r"^A revisão programada venceu há \d+ dia\(s\)\.\s*", "", descricao, count=1)
+        self._central_m3_agenda_descricao.setText(descricao)
+        self._central_m3_agenda_descricao.setAccessibleDescription(self.proximo_texto.text())
+        motivo = self._central_m2r1_motivo
+        motivo.setText(self.proximo_revisar_btn.toolTip() if not self.proximo_revisar_btn.isEnabled() else "")
+        motivo.setVisible(bool(motivo.text()))
+        self._central_m6_atualizar_observacao()
+
+    @staticmethod
+    def _central_m6_componentes_visuais(texto):
+        # Usar exatamente a observação original: 49,9 pode aparecer como 50.
+        # Não inferir atenção pela barra arredondada nem modificar o motor.
+        import re
+        prefixo = "Observação visual (referência 50/100): "
+        sufixo = ". Esta indicação não muda a avaliação oficial do Vighna."
+        if not texto.startswith(prefixo) or not texto.endswith(sufixo):
+            return None
+        nomes = ("Desempenho", "Variedade", "Estabilidade", "Recência", "Erros / recuperação", "Evidência")
+        pares = []
+        for parte in texto[len(prefixo):-len(sufixo)].split(", "):
+            m = re.fullmatch(r"(.+): (\d{1,3})/100", parte)
+            if not m or m.group(1) not in nomes or not 0 <= int(m.group(2)) <= 50:
+                return None
+            if any(nome == m.group(1) for nome, _ in pares):
+                return None
+            pares.append((m.group(1), m.group(2)))
+        return pares
+
+    def _central_m6_atualizar_observacao(self):
+        painel = getattr(self, "_central_m6_atencao", None)
+        if painel is None:
+            return
+        original = self.dominio_observacao_visual
+        texto = original.text()
+        pares = self._central_m6_componentes_visuais(texto)
+        painel.setVisible(bool(pares))
+        # Fallback para preservar qualquer mensagem legada/inesperada.
+        original.setVisible(bool(texto) and not pares)
+        if not pares:
+            return
+        painel.setAccessibleDescription(texto)
+        colunas = 2 if len(pares) <= 2 else 3
+        for caixa, _, _ in self._central_m6_indicadores:
+            self._central_m6_atencao_grid.removeWidget(caixa)
+        for i, (caixa, nome, valor) in enumerate(self._central_m6_indicadores):
+            if i < len(pares):
+                nome.setText(pares[i][0]); valor.setText(pares[i][1] + "/100")
+                self._central_m6_atencao_grid.addWidget(caixa, i // colunas, i % colunas)
+                caixa.show()
+            else:
+                caixa.hide()
+        for i in range(3):
+            self._central_m6_atencao_grid.setColumnStretch(i, 1 if i < colunas else 0)
 
     @staticmethod
     def _filtrar_dados_questoes_e04(dados, topico_id, busca="", status="Todas",
@@ -72725,11 +73928,8 @@ class CentralIntegradaTopico(JanelaTopico):
         return pagina
 
     def _aba_alterada_e04(self, indice):
-        if indice == self._ABAS["questoes"]:
-            self._carregar_questoes_e04()
-        elif indice in (self._ABAS["historico"], self._ABAS["resumo"]):
-            # O Resumo e o Histórico consultam os mesmos dados oficiais. Um
-            # retorno à aba após estudo ou alteração da agenda atualiza ambos.
+        self._central_m2_sincronizar_nav(indice)
+        if indice in (self._ABAS["historico"], self._ABAS["resumo"]):
             self.carregar_historico()
 
     def _carregar_questoes_e04(self):
@@ -72856,6 +74056,316 @@ class CentralIntegradaTopico(JanelaTopico):
             elif botao.text() == "Registrar revisão":
                 botao.setText("Registrar estudo externo")
         self._historico_pilha_e04.setCurrentIndex(0)
+        self._central_m4_organizar_historico(existente)
+
+    def _central_m4_organizar_historico(self, pagina):
+        """Reorganiza os controles originais, sem duplicar consultas ou registros."""
+        conteudo = pagina.widget()
+        miolo = conteudo.layout()
+        evolucao = conteudo.findChild(QFrame, "topicEvolutionCard")
+        lista = conteudo.findChild(QFrame, "topicHistoryCard")
+        detalhes = conteudo.findChild(QFrame, "topicHistoryDetailsCard")
+        if any(w is None for w in (evolucao, lista, detalhes)):
+            return
+        miolo.setContentsMargins(5, 3, 5, 3)
+        miolo.setSpacing(5)
+        # O atalho redundante Voltar continua funcional; as tres abas tambem.
+        voltar = miolo.itemAt(0).widget()
+        if voltar is not None and voltar.objectName() == "topicEvidenceLink":
+            voltar.hide()
+        miolo.removeWidget(evolucao)
+        miolo.insertWidget(1, evolucao)
+        el = evolucao.layout()
+        el.setContentsMargins(12, 6, 12, 6)
+        el.setSpacing(2)
+        titulo = el.itemAt(0).widget()
+        titulo.setText("Evolução das revisões")
+        titulo.setObjectName("centralM4HistoryTitle")
+        faixa = QFrame(evolucao)
+        faixa.setObjectName("centralM4HistoryMetrics")
+        fl = QHBoxLayout(faixa)
+        fl.setContentsMargins(0, 0, 0, 0)
+        fl.setSpacing(8)
+        self._central_m4_history_values = []
+        for i, nome in enumerate(("Último resultado", "Evolução", "Melhor resultado", "Pior resultado", "Revisões detalhadas")):
+            if i:
+                divisor = QFrame(faixa)
+                divisor.setObjectName("centralM2EvidenceDivider")
+                divisor.setFixedWidth(1)
+                fl.addWidget(divisor)
+            bloco = QWidget(faixa)
+            bloco.setObjectName("centralM4HistoryMetric")
+            bl = QVBoxLayout(bloco)
+            bl.setContentsMargins(3, 1, 3, 1)
+            bl.setSpacing(2)
+            valor = QLabel("—", bloco)
+            valor.setObjectName("centralM4HistoryValue")
+            valor.setAlignment(Qt.AlignCenter)
+            legenda = QLabel(nome, bloco)
+            legenda.setObjectName("centralM4HistoryCaption")
+            legenda.setAlignment(Qt.AlignCenter)
+            legenda.setWordWrap(True)
+            bl.addWidget(valor)
+            bl.addWidget(legenda)
+            fl.addWidget(bloco, 1)
+            self._central_m4_history_values.append(valor)
+        el.insertWidget(1, faixa)
+        # M5: mesma serie oficial, desenho local compacto, sem consulta adicional.
+        from PySide6.QtGui import QPainter, QPen, QFont, QPainterPath, QLinearGradient, QColor, QBrush
+        from PySide6.QtCore import QPointF, QRectF
+        tema = normalizar_tema(getattr(self.parentWidget(), "tema_atual", "futurista"))
+        hist_pal = {
+            "futurista": ("#102536", "#BBD4E3", "#46BCE4", "#82E7CE", "#347165", "#ADF9DD", "#E6A197", "#9AB6C7"),
+            "escuro": ("#243346", "#C8DCE8", "#78CBE7", "#A3E9D2", "#4E8070", "#B8F1DC", "#F0B3A7", "#B6CADB"),
+            "claro": ("#FFFFFF", "#31576D", "#087F9C", "#167B62", "#9BC9B7", "#126C4D", "#A63236", "#4E7087"),
+        }[tema]
+        fundo, texto_hist, ciano, jade, trilho, jade_anel, coral, neutro = hist_pal
+        self._central_m5r1_attempt_colors = (jade_anel, coral, neutro)
+        class GraficoCompacto(GraficoEvolucao):
+            def paintEvent(grafico, evento):
+                p = QPainter(grafico)
+                try:
+                    p.setRenderHint(QPainter.Antialiasing)
+                    pal = grafico.palette()
+                    p.fillRect(grafico.rect(), QColor(fundo))
+                    w, h = grafico.width(), grafico.height()
+                    x0, x1, y0, y1 = 49, w - 24, 20, h - 21
+                    if x1 - x0 < 80 or y1 - y0 < 30:
+                        return
+                    f = QFont(p.font()); f.setPixelSize(11); p.setFont(f)
+                    grade = QColor(pal.mid().color()); grade.setAlpha(150)
+                    texto = QColor(texto_hist); cor = QColor(ciano)
+                    for v in (0, 25, 50, 75, 100):
+                        y = y1 - (y1-y0)*v/100
+                        pen = QPen(grade, 1); pen.setStyle(Qt.DashLine); p.setPen(pen)
+                        p.drawLine(QPointF(x0,y), QPointF(x1,y))
+                        p.setPen(texto); p.drawText(QRectF(0,y-8,x0-7,16),Qt.AlignRight|Qt.AlignVCenter,str(v)+"%")
+                    serie = grafico.percentuais
+                    if not serie:
+                        return
+                    n = len(serie); recuo = min(62, max(15, (x1-x0)*0.07)); ini, fim = x0+recuo, x1-recuo
+                    passo = (fim-ini)/max(1,n-1)
+                    pts = [QPointF(ini+i*passo if n>1 else (ini+fim)/2,
+                                  y1-(y1-y0)*max(0,min(100,v))/100) for i,v in enumerate(serie)]
+                    if n>1:
+                        trilha = QPainterPath(pts[0])
+                        for pt in pts[1:]: trilha.lineTo(pt)
+                        area = QPainterPath(trilha); area.lineTo(pts[-1].x(),y1); area.lineTo(pts[0].x(),y1); area.closeSubpath()
+                        grad = QLinearGradient(0,y0,0,y1)
+                        c1=QColor(cor); c1.setAlpha(62); c2=QColor(cor); c2.setAlpha(4)
+                        grad.setColorAt(0,c1); grad.setColorAt(1,c2)
+                        p.fillPath(area,grad)
+                        linha = QLinearGradient(ini,0,fim,0); linha.setColorAt(0,cor); linha.setColorAt(1,QColor(jade))
+                        pen=QPen(QBrush(linha),2.2); pen.setCapStyle(Qt.RoundCap); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(trilha)
+                    salto = max(1, math.ceil(90/max(1,passo))) if n>1 else 1
+                    anotacoes=[]
+                    for i,pt in enumerate(pts):
+                        p.setPen(Qt.NoPen)
+                        halo=QColor(jade); halo.setAlpha(35); p.setBrush(halo); p.drawEllipse(pt,5.5,5.5)
+                        p.setBrush(QColor(jade)); p.setPen(QPen(QColor(fundo),1)); p.drawEllipse(pt,3.5,3.5)
+                        if i not in (0,n-1) and i % salto: continue
+                        x = min(max(pt.x()-41,x0),x1-82)
+                        rect = QRectF(x,max(1,pt.y()-20),82,16)
+                        if any(rect.intersects(r) for r in anotacoes): continue
+                        anotacoes.append(rect); p.setPen(texto)
+                        p.drawText(rect,Qt.AlignCenter,formatar_percentual(serie[i],1))
+                        rotulo = grafico.rotulos[i] if i<len(grafico.rotulos) else f"R{i+1}"
+                        p.drawText(QRectF(x,y1+4,82,17),Qt.AlignCenter,str(rotulo))
+                finally:
+                    p.end()
+        anterior = self.grafico_evolucao
+        grafico = GraficoCompacto(evolucao)
+        grafico.definir_dados(anterior.percentuais, anterior.rotulos)
+        grafico.setObjectName("centralM4HistoryChart")
+        grafico.setFixedHeight(110)
+        el.replaceWidget(anterior,grafico)
+        anterior.hide(); anterior.deleteLater()
+        self.grafico_evolucao = grafico
+        self.resumo_evolucao.setObjectName("centralM4HistorySummary")
+        self.resumo_evolucao.hide()
+        # Pior resultado integrado à faixa de cinco indicadores.
+        self.evolucao_vazia.layout().setContentsMargins(4,4,4,4)
+        self.evolucao_vazia.layout().setSpacing(3)
+        for quadro in (lista, detalhes):
+            quadro.layout().setContentsMargins(10, 6, 10, 6)
+            quadro.layout().setSpacing(4)
+        # As acoes originais continuam conectadas. A lista rola internamente.
+        self.tabela.setMinimumHeight(105)
+        self.tabela.setMaximumHeight(132)
+        self.tabela.verticalHeader().setDefaultSectionSize(28)
+        self.detalhes.setMinimumHeight(85)
+        self.detalhes.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
+        for botao in lista.findChildren(QPushButton):
+            botao.setMinimumHeight(28)
+        self.hist_agenda_info.setObjectName("centralM5AgendaHint")
+        self.hist_estado_acoes.setWordWrap(True)
+        # Reutiliza todos os botões e sinais. Contagem no cabeçalho;
+        # aviso de proteção na mesma linha das ações de edição.
+        ll = lista.layout()
+        topo, agenda, acoes = ll.itemAt(0).layout(), ll.itemAt(1).layout(), ll.itemAt(4).layout()
+        ll.removeWidget(self.hist_resumo_registros)
+        topo.insertWidget(1,self.hist_resumo_registros,1)
+        self.hist_resumo_registros.setAlignment(Qt.AlignVCenter|Qt.AlignRight)
+        ll.removeWidget(self.hist_estado_acoes)
+        acoes.insertWidget(0,self.hist_estado_acoes,1)
+        for botao in lista.findChildren(QPushButton):
+            if botao.text() == "Registrar revisão externa":
+                botao.setObjectName("centralM5R1Register")
+            elif botao.text() == "Reagendar próxima revisão":
+                botao.setText("Reagendar")
+        # A página mantém fallback de rolagem em janelas menores.
+        self.detalhes.setMinimumHeight(75)
+        # Contexto: cinco campos existentes em uma linha, evidencia integral abaixo.
+        contexto = conteudo.findChild(QFrame,"topicHistorySummary")
+        if contexto is not None:
+            grade = contexto.layout()
+            campos = [(grade.itemAtPosition(i//3*2,i%3).widget(),grade.itemAtPosition(i//3*2+1,i%3).widget()) for i in range(5)]
+            for rotulo,valor in campos:
+                grade.removeWidget(rotulo); grade.removeWidget(valor)
+            grade.removeWidget(self.dominio_evidencia)
+            grade.setContentsMargins(10,5,10,5); grade.setVerticalSpacing(1)
+            for i,(rotulo,valor) in enumerate(campos):
+                rotulo.setAlignment(Qt.AlignCenter); valor.setAlignment(Qt.AlignCenter)
+                valor.setObjectName("centralM5ContextValue")
+                grade.addWidget(valor,0,i*2); grade.addWidget(rotulo,1,i*2); grade.setColumnStretch(i*2,1)
+                if i:
+                    divisor=QFrame(contexto); divisor.setObjectName("centralM2EvidenceDivider"); divisor.setFixedWidth(1)
+                    grade.addWidget(divisor,0,i*2-1,2,1); grade.setColumnStretch(i*2-1,0)
+            grade.addWidget(self.dominio_evidencia,2,0,1,9)
+        # Resultado fixo e notas/lista vinculada rolaveis independentemente.
+        dl=detalhes.layout()
+        explicacao=dl.itemAt(1).widget()
+        explicacao.hide()
+        cab=QFrame(detalhes); cab.setObjectName("centralM5DetailResult")
+        cl=QHBoxLayout(cab); cl.setContentsMargins(9,5,9,5); cl.setSpacing(10)
+        class AnelResultado(QWidget):
+            def __init__(anel,parent):
+                super().__init__(parent); anel.valor=None; anel.setFixedSize(78,78)
+            def paintEvent(anel,event):
+                p=QPainter(anel)
+                try:
+                    p.setRenderHint(QPainter.Antialiasing)
+                    r=QRectF(6,6,66,66)
+                    p.setPen(QPen(QColor(trilho),5)); p.drawEllipse(r)
+                    if anel.valor is not None:
+                        grad=QLinearGradient(0,78,78,0); grad.setColorAt(0,QColor(jade)); grad.setColorAt(1,QColor(jade_anel))
+                        pen=QPen(QBrush(grad),5); pen.setCapStyle(Qt.RoundCap); p.setPen(pen)
+                        p.drawArc(r,90*16,-round(max(0,min(100,anel.valor))*57.6))
+                    f=QFont(p.font()); f.setPixelSize(16); f.setBold(True); p.setFont(f); p.setPen(QColor(jade_anel))
+                    p.drawText(r,Qt.AlignCenter,formatar_percentual(anel.valor) if anel.valor is not None else "—")
+                finally: p.end()
+        self._central_m5_ring=AnelResultado(cab); cl.addWidget(self._central_m5_ring)
+        textos=QVBoxLayout(); textos.setSpacing(2)
+        self._central_m5_date=QLabel("—",cab); self._central_m5_date.setObjectName("centralM5DetailCaption")
+        self._central_m5_count=QLabel("—",cab); self._central_m5_count.setObjectName("centralM5DetailValue")
+        self._central_m5_origin=QLabel("",cab); self._central_m5_origin.setObjectName("centralM5DetailCaption"); self._central_m5_origin.setWordWrap(True)
+        for label in (self._central_m5_date,self._central_m5_count,self._central_m5_origin):
+            label.setTextFormat(Qt.PlainText); textos.addWidget(label)
+        cl.addLayout(textos,1); dl.insertWidget(1,cab)
+        self._central_m5_detail_card=cab
+        # Tabela de tentativas e anotações em páginas internas, sem rolagem duplicada.
+        from PySide6.QtWidgets import QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
+        self._central_m5r1_linked = QTableWidget(0,5,detalhes)
+        tbl=self._central_m5r1_linked; tbl.setObjectName("centralM5R1LinkedTable")
+        tbl.setHorizontalHeaderLabels(["ID", "Resultado", "Marcada", "Gabarito", "Dúvida"])
+        tbl.setAccessibleName("Tentativas vinculadas à revisão selecionada")
+        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers); tbl.setSelectionMode(QAbstractItemView.NoSelection)
+        tbl.setAlternatingRowColors(True); tbl.setShowGrid(False); tbl.verticalHeader().hide()
+        tbl.verticalHeader().setDefaultSectionSize(23); tbl.verticalHeader().setMinimumSectionSize(20)
+        tbl.setMinimumHeight(75); tbl.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
+        tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        tbl.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeToContents)
+        tbl.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel); tbl.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        dl.removeWidget(self.detalhes)
+        self._central_m5r1_detail_stack=QStackedWidget(detalhes)
+        pilha=self._central_m5r1_detail_stack; pilha.setMinimumHeight(80); pilha.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Ignored)
+        pilha.addWidget(tbl); pilha.addWidget(self.detalhes)
+        barra=QHBoxLayout(); barra.setContentsMargins(0,0,0,0); barra.setSpacing(4)
+        self._central_m5r1_link_btn=QPushButton("Questões vinculadas",detalhes)
+        self._central_m5r1_notes_btn=QPushButton("Anotações",detalhes)
+        for i,b in enumerate((self._central_m5r1_link_btn,self._central_m5r1_notes_btn)):
+            b.setObjectName("centralM5R1DetailTab"); b.setCheckable(True); b.setMinimumHeight(25)
+            b.clicked.connect(lambda checked=False,idx=i: self._central_m5r1_detail_page(idx))
+            barra.addWidget(b)
+        dl.addLayout(barra); dl.addWidget(pilha,1)
+        self._central_m4_atualizar_historico()
+        self.mostrar_detalhes()
+
+    def _central_m5r1_detail_page(self, idx):
+        self._central_m5r1_detail_stack.setCurrentIndex(idx)
+        self._central_m5r1_link_btn.setChecked(idx==0)
+        self._central_m5r1_notes_btn.setChecked(idx==1)
+
+    def mostrar_detalhes(self):
+        # Durante a construcao de JanelaTopico os novos controles ainda nao existem.
+        if not hasattr(self,"_central_m5_detail_card"):
+            return super().mostrar_detalhes()
+        revisao=self._revisao_selecionada()
+        self._central_m5_detail_card.setVisible(revisao is not None)
+        tbl=self._central_m5r1_linked
+        tbl.setRowCount(0)
+        self._central_m5r1_notes_btn.setVisible(revisao is not None)
+        self._central_m5r1_link_btn.hide()
+        if revisao is None:
+            self.detalhes.clear(); self._central_m5r1_detail_page(1); self.atualizar_estado_botoes(); return
+        interna=len(revisao)>8 and revisao[8]=="questoes_internas"
+        confianca=revisao[9] if len(revisao)>9 else ""
+        legenda={"muito_baixa":"Muito baixa • primeiro contato","baixa":"Baixa confiança"}.get(confianca,"Normal")
+        self._central_m5_date.setText(formatar_data(revisao[1]))
+        self._central_m5_count.setText(f"{revisao[3]} / {revisao[2]} acertos")
+        self._central_m5_origin.setText("Questões internas • registro protegido • confiança: "+legenda if interna else "Revisão manual")
+        try: valor=float(revisao[4]) if revisao[4] is not None else None
+        except (TypeError,ValueError): valor=None
+        self._central_m5_ring.valor=valor; self._central_m5_ring.update()
+        def campo(titulo,conteudo):
+            texto=_escape_html_historico(str(conteudo or "—")).replace("\n","<br>")
+            return "<p style='margin:0 0 7px 0;'><b>"+_escape_html_historico(titulo)+"</b><br>"+texto+"</p>"
+        if interna:
+            tentativas=listar_tentativas_revisao_automatica(revisao[0])
+            from PySide6.QtWidgets import QTableWidgetItem
+            from PySide6.QtGui import QColor, QBrush
+            verde, vermelho, neutro = self._central_m5r1_attempt_colors
+            tbl.setUpdatesEnabled(False)
+            try:
+                tbl.setRowCount(len(tentativas))
+                for i,t in enumerate(tentativas):
+                    status=str(t['status']); chave=status.casefold().strip()
+                    valores=(str(t['questao_id']),status,str(t['marcada'] or '—'),str(t['gabarito'] or '—'),"Sim" if t['duvida'] else "Não")
+                    for j,v in enumerate(valores):
+                        item=QTableWidgetItem(v); item.setTextAlignment(Qt.AlignCenter)
+                        if j==1: item.setForeground(QBrush(QColor(verde if chave=="correta" else vermelho if chave=="errada" else neutro)))
+                        tbl.setItem(i,j,item)
+            finally: tbl.setUpdatesEnabled(True)
+            tbl.scrollToTop()
+            self._central_m5r1_link_btn.setText(f"Questões vinculadas ({len(tentativas)})")
+            self._central_m5r1_link_btn.show()
+            partes=[campo("Observação",revisao[5])]
+            if not tentativas: partes.insert(0,campo("Questões vinculadas","Nenhuma tentativa vinculada."))
+            self._central_m5r1_detail_page(0 if tentativas else 1)
+        else:
+            partes=[campo("Observação",revisao[5]),campo("Texto de erros",revisao[6]),campo("Continuação",revisao[7])]
+            self._central_m5r1_detail_page(1)
+        self.detalhes.setHtml("<div style='font-size:10pt'>"+"".join(partes)+"</div>")
+        self.atualizar_estado_botoes()
+
+    def _central_m4_atualizar_historico(self):
+        labels = getattr(self, "_central_m4_history_values", ())
+        if len(labels) != 5:
+            return
+        serie = list(self.grafico_evolucao.percentuais)
+        fmt = lambda x: formatar_percentual(x)
+        delta = serie[-1] - serie[0] if len(serie) > 1 else None
+        valores = (fmt(serie[-1]) if serie else "—",
+                   (f"{delta:+.1f}".replace(".", ",") + " p.p.") if delta is not None else "—",
+                   fmt(max(serie)) if serie else "—", fmt(min(serie)) if serie else "—", str(len(serie)))
+        for label, texto in zip(labels, valores):
+            label.setText(texto)
+        # Dados ausentes nao sao tratados como nota zero.
+        labels[1].setAccessibleName("Variação entre a primeira e a última revisão detalhada")
+        self.resumo_evolucao.hide()
+        labels[1].setProperty("evolutionTrend", "up" if delta is not None and delta>0 else "down" if delta is not None and delta<0 else "neutral")
+        labels[1].style().unpolish(labels[1]); labels[1].style().polish(labels[1])
+        self.valor_dominio_resumo.setText(self.valor_dominio_resumo.text().replace("%","/100"))
 
     def _mostrar_formulario_revisao_e04(self, revisao=None):
         if self._historico_formulario_e04 is not None:
@@ -72897,83 +74407,129 @@ class CentralIntegradaTopico(JanelaTopico):
             anterior.deleteLater()
 
     def _criar_secao_estudar_e03(self):
-        """E03: hub + configurador nativo, sem duplicar decisões de montagem."""
+        """M3: hub de modalidades; configurador e fluxos E03 preservados."""
         pagina = QWidget(self.topico_tabs)
         pagina.setObjectName("centralEstudoPagina")
         layout = QVBoxLayout(pagina)
-        layout.setContentsMargins(10, 12, 10, 12)
-        layout.setSpacing(9)
-
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(6)
         self._estudo_pilha_e03 = QStackedWidget(pagina)
         layout.addWidget(self._estudo_pilha_e03, 1)
 
-        escolhas = QWidget(pagina)
+        escolhas_scroll = QScrollArea(pagina)
+        escolhas_scroll.setObjectName("centralM3HubScroll")
+        escolhas_scroll.setWidgetResizable(True)
+        escolhas_scroll.setFrameShape(QFrame.NoFrame)
+        escolhas = QWidget()
         escolhas.setObjectName("centralEstudoEscolhas")
+        escolhas_scroll.setWidget(escolhas)
         escolhas_layout = QVBoxLayout(escolhas)
-        escolhas_layout.setContentsMargins(12, 11, 12, 11)
-        escolhas_layout.setSpacing(11)
+        escolhas_layout.setContentsMargins(12, 12, 12, 12)
+        escolhas_layout.setSpacing(12)
 
-        cabecalho = QLabel("ESCOLHA COMO ESTUDAR")
-        cabecalho.setObjectName("centralIntegradaSecaoTitulo")
+        cabecalho = QLabel("Escolha como estudar")
+        cabecalho.setObjectName("centralM3HubTitle")
         escolhas_layout.addWidget(cabecalho)
-        explicacao = QLabel(
-            "Revisão orientada pela agenda ou montagem de bateria com filtros "
-            "e acompanhamento de ciclos, sem sair desta Central."
-        )
+        explicacao = QLabel("Selecione uma modalidade de estudo para este tópico.")
         explicacao.setWordWrap(True)
-        explicacao.setObjectName("centralIntegradaSecaoDescricao")
+        explicacao.setObjectName("centralM3HubDescription")
         escolhas_layout.addWidget(explicacao)
 
-        self._estudo_status_e03 = QLabel("")
-        self._estudo_status_e03.setWordWrap(True)
-        self._estudo_status_e03.setObjectName("centralEstudoStatus")
-        escolhas_layout.addWidget(self._estudo_status_e03)
-
-        def acao(titulo, descricao, callback, nome_objeto):
+        faixa = QHBoxLayout()
+        faixa.setSpacing(12)
+        self._central_m3_study_icons = []
+        def acao(titulo, descricao, callback, nome_objeto, rotulo, tipo, texto_botao):
             quadro = QFrame(escolhas)
-            quadro.setObjectName("centralIntegradaAcao")
-            horizontal = QHBoxLayout(quadro)
-            horizontal.setContentsMargins(15, 12, 15, 12)
-            horizontal.setSpacing(13)
-            texto = QLabel(descricao)
-            texto.setObjectName("centralIntegradaAcaoTexto")
+            quadro.setObjectName("centralM3StudyCard")
+            quadro.setProperty("mode", nome_objeto)
+            quadro.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            quadro.setMinimumHeight(286)
+            vertical = QVBoxLayout(quadro)
+            vertical.setContentsMargins(18, 17, 18, 17)
+            vertical.setSpacing(9)
+            linha = QHBoxLayout()
+            marca = QLabel(quadro)
+            marca.setObjectName("centralM3StudyIcon")
+            marca.setFixedSize(58, 58)
+            marca.setAlignment(Qt.AlignCenter)
+            self._central_m3_study_icons.append((marca, tipo, nome_objeto))
+            marca.setProperty("mode", nome_objeto)
+            linha.addWidget(marca)
+            linha.addStretch(1)
+            legenda = QLabel(rotulo, quadro)
+            legenda.setObjectName("centralM3StudyKicker")
+            legenda.setProperty("mode", nome_objeto)
+            linha.addWidget(legenda)
+            vertical.addLayout(linha)
+            nome = QLabel(titulo, quadro)
+            nome.setObjectName("centralM3StudyTitle")
+            nome.setWordWrap(True)
+            vertical.addWidget(nome)
+            texto = QLabel(descricao, quadro)
+            texto.setObjectName("centralM3StudyDescription")
             texto.setWordWrap(True)
-            botao = QPushButton(titulo)
-            botao.setObjectName("centralIntegradaAcaoBotao")
-            botao.setMinimumHeight(36)
-            botao.setMinimumWidth(220)
+            vertical.addWidget(texto)
+            vertical.addStretch(1)
+            botao = QPushButton(texto_botao, quadro)
+            botao.setObjectName("centralM3StudyButton")
+            botao.setProperty("mode", nome_objeto)
+            botao.setMinimumHeight(40)
+            botao.setMaximumHeight(46)
+            botao.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             botao.setAccessibleName(titulo)
             botao.clicked.connect(callback)
-            horizontal.addWidget(texto, 1)
-            horizontal.addWidget(botao)
-            escolhas_layout.addWidget(quadro)
+            vertical.addWidget(botao)
+            faixa.addWidget(quadro, 1)
             return botao
 
         self._estudo_revisao_btn_e03 = acao(
             "Revisão inteligente",
-            "Usa a revisão programada e o resolvedor Vighna. "
-            "As respostas são registradas pelo aplicativo.",
+            "Usa a revisão programada e o resolvedor Vighna. As respostas são registradas pelo aplicativo.",
             self._revisao_inteligente_e03,
-            "centralEstudoRevisao",
+            "centralEstudoRevisao", "AGENDA", "calendario", "Iniciar revisão",
         )
         self._estudo_personalizar_btn_e03 = acao(
             "Bateria personalizada",
-            "Quantidade, capítulo, dificuldade, histórico e seleção manual. "
-            "O configurador completo funciona nesta mesma janela.",
+            "Quantidade, capítulo, dificuldade, histórico e seleção manual. O configurador funciona nesta mesma janela.",
             lambda: self._mostrar_configurador_estudo_e03("avulsa"),
-            "centralEstudoPersonalizar",
+            "centralEstudoPersonalizar", "PERSONALIZAR", "lista", "Configurar bateria",
         )
         self._estudo_continuar_btn_e03 = acao(
             "Continuar ciclo",
-            "Retoma apenas as questões pendentes do ciclo registrado. "
-            "Os filtros originais do ciclo ficam protegidos.",
+            "Retoma apenas as questões pendentes do ciclo registrado. Os filtros originais do ciclo ficam protegidos.",
             lambda: self._mostrar_configurador_estudo_e03("continuar"),
-            "centralEstudoContinuar",
+            "centralEstudoContinuar", "CONTINUIDADE", "historico", "Continuar ciclo",
         )
+        escolhas_layout.addLayout(faixa)
+        status = QFrame(escolhas)
+        status.setObjectName("centralM3CyclePanel")
+        sl = QHBoxLayout(status)
+        sl.setContentsMargins(14, 12, 14, 12)
+        sl.setSpacing(12)
+        self._central_m4_cycle_icon = QLabel(status)
+        self._central_m4_cycle_icon.setObjectName("centralM4CycleIcon")
+        self._central_m4_cycle_icon.setFixedSize(44,44)
+        self._central_m4_cycle_icon.setAlignment(Qt.AlignCenter)
+        sl.addWidget(self._central_m4_cycle_icon)
+        texto_status = QVBoxLayout()
+        texto_status.setSpacing(3)
+        self._central_m4_cycle_title = QLabel("Situação do ciclo", status)
+        self._central_m4_cycle_title.setObjectName("centralM4HistoryTitle")
+        texto_status.addWidget(self._central_m4_cycle_title)
+        self._estudo_status_e03 = QLabel("", status)
+        self._estudo_status_e03.setWordWrap(True)
+        self._estudo_status_e03.setObjectName("centralM3CycleStatus")
+        texto_status.addWidget(self._estudo_status_e03)
+        sl.addLayout(texto_status, 1)
+        self._central_m4_cycle_count = QLabel("", status)
+        self._central_m4_cycle_count.setObjectName("centralM4HistoryValue")
+        self._central_m4_cycle_count.setAlignment(Qt.AlignCenter)
+        sl.addWidget(self._central_m4_cycle_count)
+        escolhas_layout.addWidget(status)
         escolhas_layout.addStretch(1)
-        self._estudo_pilha_e03.addWidget(escolhas)
+        self._estudo_pilha_e03.addWidget(escolhas_scroll)
 
-        # Área interna com rolagem própria para não ampliar toda a Central.
+        # O configurador original permanece na segunda pagina, sem alterar indices.
         self._estudo_scroll_e03 = QScrollArea(pagina)
         self._estudo_scroll_e03.setObjectName("centralEstudoScroll")
         self._estudo_scroll_e03.setWidgetResizable(True)
@@ -73019,6 +74575,13 @@ class CentralIntegradaTopico(JanelaTopico):
         else:
             mensagem = "Nenhum ciclo pendente. Uma bateria personalizada pode iniciar um novo ciclo."
         self._estudo_status_e03.setText(mensagem)
+        if hasattr(self, "_central_m4_cycle_title"):
+            self._central_m4_cycle_title.setText(
+                "Tópico desligado" if pausado else
+                ("Cobertura recuperável" if recuperavel else "Ciclo em andamento") if pendentes else
+                "Nenhum ciclo pendente")
+            self._central_m4_cycle_count.setText(f"{pendentes} pendente(s)" if pendentes and not pausado else "")
+            self._central_m4_cycle_count.setVisible(bool(pendentes and not pausado))
         self._estudo_continuar_btn_e03.setToolTip(
             "Continue o ciclo existente com seus filtros congelados."
             if pendentes else "Nenhum ciclo com questões pendentes para este tópico."
@@ -73110,86 +74673,772 @@ class CentralIntegradaTopico(JanelaTopico):
         self._voltar_modalidades_estudo_e03()
 
     def _organizar_resumo_e02(self):
-        """E02 — isolamento visual de Domínio, Agenda, Diagnóstico e Evidências.
-
-        Não consulta dados e não reimplementa os cálculos da JanelaTopico.
-        Move o MESMO quadro da janela herdada para o scroll Resumo.
-        Assim o quadro não ocupa área nas demais abas e nenhuma conexão Qt
-        (inclusive Revisar agora) é refeita ou desconectada.
-        """
+        """M1: reorganiza somente a apresentação dos controles herdados."""
         pagina = self.topico_tabs.widget(self._ABAS["resumo"])
-        if not isinstance(pagina, QScrollArea):
-            raise RuntimeError("E02: aba Resumo não é uma área de rolagem")
         conteudo = pagina.widget()
-        if conteudo is None or conteudo.layout() is None:
-            raise RuntimeError("E02: conteúdo da aba Resumo indisponível")
         miolo = conteudo.layout()
         quadro = self.findChild(QFrame, "topicSummaryCard")
-        if quadro is None:
-            raise RuntimeError("E02: quadro Domínio/Agenda não encontrado")
-
-        # O quadro está originalmente no QVBoxLayout da janela, acima das
-        # abas. Reparentar após removê-lo garante um único dono visual.
         self.layout().removeWidget(quadro)
         quadro.setParent(conteudo)
+        miolo.insertWidget(0, quadro)
+        miolo.setContentsMargins(4, 3, 4, 8)
+        miolo.setSpacing(8)
+        # O layout legado alinhava ao topo e destinava todo o excedente ao spacer.
+        # Liberar alinhamento e distribuir a altura entre as tres fileiras reais.
+        miolo.setAlignment(Qt.AlignmentFlag(0))
+        for i in range(miolo.count() - 1, -1, -1):
+            item = miolo.itemAt(i)
+            if item.spacerItem() is not None:
+                miolo.takeAt(i)
+        quadro.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        miolo.setStretchFactor(quadro, 4)
+        self.layout().setContentsMargins(14, 8, 14, 8)
+        self.layout().setSpacing(5)
+        quadro.layout().setContentsMargins(0, 0, 0, 0)
+        quadro.layout().setSpacing(10)
+        quadro.layout().setStretch(0, 6)
+        quadro.layout().setStretch(1, 5)
+        # A segunda fileira acompanha o mesmo eixo horizontal.
+        for i in range(miolo.count()):
+            faixa = miolo.itemAt(i).layout()
+            if faixa is not None and faixa.indexOf(self.dominio_card) >= 0:
+                faixa.setSpacing(10)
+                faixa.setStretch(0, 6)
+                faixa.setStretch(1, 5)
+                miolo.setStretch(i, 5)
+                break
+        self.proximo_card.setObjectName("centralM1Review")
+        dominio = self.dominio_barra.parentWidget()
+        dominio.setObjectName("centralM1Domain")
+        dl = dominio.layout()
+        dl.setContentsMargins(16, 10, 16, 10)
+        dl.setSpacing(4)
+        dl.itemAt(0).widget().setText("ÍNDICE DE DOMÍNIO VIGHNA")
+        # Os controles originais continuam recebendo os mesmos valores do motor.
+        # O anel apenas espelha a barra existente, inclusive após atualização.
+        from PySide6.QtGui import QFont, QPainter, QPen, QColor, QLinearGradient, QBrush
+        from PySide6.QtCore import QRectF, QSize, QPointF
+        tema = normalizar_tema(getattr(self.parentWidget(), "tema_atual", "futurista"))
+        cores = {
+            "claro": ("#D5E4ED", "#087F9C", "#17896D", "#183A50", "#4E7087"),
+            "escuro": ("#35495B", "#78C6E4", "#72D8BE", "#F1F5FA", "#B6CADB"),
+            "futurista": ("#254457", "#2695C5", "#70E7D8", "#EAF6FF", "#A6C3D4"),
+        }[tema]
 
-        faixa = QFrame(conteudo)
-        faixa.setObjectName("centralResumoIntroducao")
-        faixa_layout = QVBoxLayout(faixa)
-        faixa_layout.setContentsMargins(13, 9, 13, 9)
-        faixa_layout.setSpacing(2)
-        faixa_linha = QHBoxLayout()
-        faixa_linha.setSpacing(8)
-        titulo = QLabel("RESUMO DO TÓPICO")
-        titulo.setObjectName("centralResumoTitulo")
-        faixa_linha.addWidget(titulo)
-        faixa_linha.addStretch(1)
-        # Move o mesmo botão do quadro de evidências para o cabeçalho, sem
-        # duplicar sinal ou widget. Histórico fica acessível sem rolar.
-        self._evidencia_titulo_linha.removeWidget(self.proximo_historico_btn)
-        self.proximo_historico_btn.setParent(faixa)
+        class AnelDominio(QWidget):
+            def __init__(self, fonte, rotulo, parent):
+                super().__init__(parent)
+                self.fonte, self.rotulo = fonte, rotulo
+                self.setObjectName("centralM1Ring")
+                self.setMinimumSize(140, 140)
+                self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+                fonte.valueChanged.connect(self._atualizar)
+                self._atualizar()
+                self.setToolTip("Índice de domínio calculado pelo Vighna, de 0 a 100; não é a taxa de acertos.")
+
+            def sizeHint(self):
+                return QSize(178, 178)
+
+            def _atualizar(self, *_):
+                self.setAccessibleName("Índice de domínio: " + self.rotulo.text())
+                self.update()
+
+            def paintEvent(self, event):
+                p = QPainter(self)
+                try:
+                    p.setRenderHint(QPainter.Antialiasing)
+                    d = max(1.0, min(self.width(), self.height(), 206) - 28.0)
+                    x, y = (self.width()-d)/2, (self.height()-d)/2
+                    r = QRectF(x, y, d, d)
+                    # Halo estático discreto, sem timer ou animação.
+                    from PySide6.QtGui import QRadialGradient
+                    halo = QRadialGradient(r.center(), d/2 + 14)
+                    cor_halo = QColor(cores[2]); cor_halo.setAlpha(14)
+                    transparente = QColor(cores[2]); transparente.setAlpha(0)
+                    halo.setColorAt(0, cor_halo); halo.setColorAt(.75, cor_halo); halo.setColorAt(1, transparente)
+                    p.setPen(Qt.NoPen); p.setBrush(QBrush(halo))
+                    p.drawEllipse(r.adjusted(-14,-14,14,14))
+                    # Marcacoes radiais discretas: nenhuma animacao ou timer.
+                    import math
+                    cx, cy = r.center().x(), r.center().y()
+                    for i in range(48):
+                        a = math.radians(i * 7.5 - 90)
+                        r1, r2 = d/2 + (7 if i % 4 == 0 else 10), d/2 + 13
+                        cor = QColor(cores[4]); cor.setAlpha(130 if i % 4 == 0 else 55)
+                        p.setPen(QPen(cor, 1))
+                        p.drawLine(QPointF(cx+math.cos(a)*r1, cy+math.sin(a)*r1),
+                                   QPointF(cx+math.cos(a)*r2, cy+math.sin(a)*r2))
+                    pen = QPen(QColor(cores[0]), 9)
+                    p.setPen(pen)
+                    p.setBrush(Qt.NoBrush)
+                    p.drawEllipse(r)
+                    g = QLinearGradient(r.bottomLeft(), r.topRight())
+                    g.setColorAt(0, QColor(cores[1]))
+                    g.setColorAt(1, QColor(cores[2]))
+                    pen = QPen(QBrush(g), 9)
+                    pen.setCapStyle(Qt.RoundCap)
+                    p.setPen(pen)
+                    valor = max(0, min(100, self.fonte.value()))
+                    if valor:
+                        p.drawArc(r, 90*16, -round(360*16*valor/100))
+                    p.setPen(QPen(QColor(cores[0]), 1))
+                    p.drawEllipse(r.adjusted(10, 10, -10, -10))
+                    font = QFont(self.font())
+                    font.setPixelSize(max(25, min(51, int(d * .33))))
+                    font.setBold(True)
+                    p.setFont(font)
+                    p.setPen(QColor(cores[3]))
+                    p.drawText(QRectF(x, y+d*.19, d, d*.49), Qt.AlignCenter, str(valor))
+                    font.setPixelSize(11)
+                    font.setBold(False)
+                    p.setFont(font)
+                    p.setPen(QColor(cores[4]))
+                    p.drawText(QRectF(x, y+d*.63, d, d*.19), Qt.AlignCenter, "DE 100")
+                finally:
+                    p.end()
+
+        for w in (self.dominio_barra, self.dominio_valor, self.dominio_nivel):
+            dl.removeWidget(w)
+        self.dominio_barra.hide()
+        self.dominio_valor.hide()
+        linha_dominio = QHBoxLayout()
+        linha_dominio.setSpacing(12)
+        anel = AnelDominio(self.dominio_barra, self.dominio_valor, dominio)
+        linha_dominio.addWidget(anel, 5)
+        estado = QVBoxLayout()
+        estado.setSpacing(6)
+        estado.addStretch(1)
+        rotulo_estado = QLabel("ESTADO ATUAL")
+        rotulo_estado.setObjectName("centralM1Muted")
+        estado.addWidget(rotulo_estado)
+        self.dominio_nivel.setWordWrap(True)
+        estado.addWidget(self.dominio_nivel)
+        divisor_dominio = QFrame(dominio)
+        divisor_dominio.setObjectName("centralM6Divider"); divisor_dominio.setFixedHeight(1)
+        estado.addWidget(divisor_dominio)
+        explicacao = QLabel("Índice composto de desempenho, variedade, estabilidade, recência, recuperação e evidência.")
+        explicacao.setWordWrap(True)
+        explicacao.setObjectName("centralM1Muted")
+        estado.addWidget(explicacao)
+        estado.addStretch(1)
+        linha_dominio.addLayout(estado, 7)
+        dl.addLayout(linha_dominio, 1)
+        # Agenda: mantém textos, estados, disponibilidade e callback existentes.
+        pl = self.proximo_card.layout()
+        pl.setContentsMargins(15, 10, 15, 10)
+        pl.setSpacing(5)
+        pl.itemAt(0).widget().setText("REVISÃO PROGRAMADA")
+        self.proximo_status.setWordWrap(True)
+        self.proximo_revisar_btn.setMinimumWidth(240)
+        self.proximo_revisar_btn.setMaximumWidth(350)
+        self.proximo_revisar_btn.setMinimumHeight(42)
+        self.proximo_revisar_btn.setMaximumHeight(46)
+        self.proximo_revisar_btn.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        pl.setAlignment(self.proximo_revisar_btn, Qt.AlignRight)
+        # Status e data usam os proprios labels atualizados pela agenda.
+        pl.removeWidget(self.proximo_status)
+        pl.removeWidget(self.proximo_data)
+        linha_agenda = QHBoxLayout()
+        linha_agenda.setSpacing(12)
+        bloco_estado = QVBoxLayout(); bloco_estado.setSpacing(2)
+        bloco_estado.addWidget(self.proximo_status)
+        self._central_m2r1_atraso = QLabel("")
+        self._central_m2r1_atraso.setObjectName("centralM2R1Delay")
+        self._central_m2r1_atraso.setWordWrap(True)
+        self._central_m2r1_atraso.hide()
+        bloco_estado.addWidget(self._central_m2r1_atraso)
+        self._central_m6_agenda_caption = QLabel("Revisão pendente")
+        self._central_m6_agenda_caption.setObjectName("centralM1Muted")
+        bloco_estado.addWidget(self._central_m6_agenda_caption)
+        bloco_data = QVBoxLayout(); bloco_data.setSpacing(2)
+        self.proximo_data.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        bloco_data.addWidget(self.proximo_data)
+        self._central_m6_data_caption = QLabel("Data programada")
+        self._central_m6_data_caption.setObjectName("centralM1Muted")
+        self._central_m6_data_caption.setAlignment(Qt.AlignRight)
+        bloco_data.addWidget(self._central_m6_data_caption)
+        linha_agenda.addLayout(bloco_estado, 2)
+        linha_agenda.addLayout(bloco_data, 1)
+        pl.insertLayout(1, linha_agenda)
+        divisor_agenda = QFrame(self.proximo_card)
+        divisor_agenda.setObjectName("centralM6Divider"); divisor_agenda.setFixedHeight(1)
+        pl.insertWidget(2, divisor_agenda)
+        # Estado/data continuam sendo os controles originais. O atraso é um
+        # espelho da mensagem do motor e não recalcula o agendamento.
+        pl.removeWidget(self.proximo_revisar_btn)
+        acoes_agenda = QHBoxLayout()
+        acoes_agenda.setSpacing(8)
+        acoes_agenda.addStretch(1)
+        acoes_agenda.addWidget(self.proximo_revisar_btn, 2)
+        # A faixa de ação mantém o botão destacado e limitado a 350 px.
+        # A descricao herdada permanece como fonte dos estados e textos da agenda.
+        pos_descricao = pl.indexOf(self.proximo_texto)
+        self.proximo_texto.hide()
+        self._central_m3_agenda_descricao = QLabel("", self.proximo_card)
+        self._central_m3_agenda_descricao.setObjectName("centralM1Muted")
+        self._central_m3_agenda_descricao.setWordWrap(True)
+        pl.insertWidget(pos_descricao + 1, self._central_m3_agenda_descricao)
+        pl.addLayout(acoes_agenda)
+        self._central_m2r1_motivo = QLabel("")
+        self._central_m2r1_motivo.setObjectName("centralM1Muted")
+        self._central_m2r1_motivo.setWordWrap(True)
+        self._central_m2r1_motivo.hide()
+        pl.addWidget(self._central_m2r1_motivo)
+        # Análise e diagnóstico: mesmos valores, com superfícies independentes.
+        self.dominio_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.dominio_card.layout().setContentsMargins(13, 10, 13, 10)
+        self.dominio_card.layout().setSpacing(5)
+        texto_analise = self.dominio_card.findChild(QLabel, "topicSummaryExplanation")
+        texto_analise.setText("Escala 0–100 · marca central: referência exclusivamente visual (50).")
+        # Ajuda sob demanda, sem perda das descricoes originais.
+        al = self.dominio_card.layout()
+        titulo_analise = al.itemAt(0).widget()
+        al.removeWidget(titulo_analise)
+        linha_analise = QHBoxLayout()
+        linha_analise.addWidget(titulo_analise, 1)
+        ajuda = QPushButton("ⓘ  Dimensões")
+        ajuda.setObjectName("centralM2R1Help")
+        ajuda.setAccessibleName("Explicação das seis dimensões do índice")
+        ajuda.setCursor(Qt.PointingHandCursor)
+        ajuda.clicked.connect(self._central_m2r1_ajuda_indicadores)
+        linha_analise.addWidget(ajuda)
+        al.insertLayout(0, linha_analise)
+        for i in range(al.count()):
+            grid = al.itemAt(i).layout()
+            if isinstance(grid, QGridLayout):
+                grid.setVerticalSpacing(8)
+                for linha in range(3):
+                    grid.setRowStretch(linha, 1)
+                al.setStretch(i, 1)
+        diag = self.findChild(QFrame, "topicDiagnosticCard")
+        dlayout = diag.layout()
+        diag.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        dlayout.setContentsMargins(13, 10, 13, 10)
+        dlayout.setSpacing(5)
+        for nome, texto, id_painel in (
+            ("topicDiagnosticPositive", self.dominio_pontos_fortes, "centralM1Positive"),
+            ("topicDiagnosticAttention", self.dominio_motivos, "centralM1Attention"),
+        ):
+            titulo = diag.findChild(QLabel, nome)
+            pos = dlayout.indexOf(titulo)
+            dlayout.removeWidget(titulo)
+            dlayout.removeWidget(texto)
+            painel = QFrame(diag)
+            painel.setObjectName(id_painel)
+            vl = QVBoxLayout(painel)
+            vl.setContentsMargins(10, 6, 10, 6)
+            vl.setSpacing(3)
+            vl.addWidget(titulo)
+            vl.addWidget(texto)
+            dlayout.insertWidget(pos, painel)
+        atencao = self.findChild(QFrame, "centralM1Attention")
+        dlayout.removeWidget(self.dominio_observacao_visual)
+        atencao.layout().addWidget(self.dominio_observacao_visual)
+        painel_visual = QFrame(atencao)
+        painel_visual.setObjectName("centralM6AttentionMetrics")
+        pv = QVBoxLayout(painel_visual); pv.setContentsMargins(0, 2, 0, 0); pv.setSpacing(3)
+        linha_ref = QFrame(painel_visual); linha_ref.setObjectName("centralM6Divider"); linha_ref.setFixedHeight(1)
+        pv.addWidget(linha_ref)
+        self._central_m6_atencao_grid = QGridLayout()
+        self._central_m6_atencao_grid.setContentsMargins(0,0,0,0)
+        self._central_m6_atencao_grid.setHorizontalSpacing(8)
+        self._central_m6_atencao_grid.setVerticalSpacing(3)
+        self._central_m6_indicadores = []
+        for i in range(6):
+            caixa = QWidget(painel_visual); caixa.setObjectName("centralM6MetricCell")
+            ll = QHBoxLayout(caixa); ll.setContentsMargins(0,0,0,0); ll.setSpacing(5)
+            valor = QLabel("", caixa); valor.setObjectName("centralM6AttentionValue")
+            nome = QLabel("", caixa); nome.setObjectName("centralM6AttentionName"); nome.setWordWrap(True)
+            ll.addWidget(valor); ll.addWidget(nome,1)
+            self._central_m6_indicadores.append((caixa,nome,valor)); caixa.hide()
+        pv.addLayout(self._central_m6_atencao_grid)
+        ref = QLabel("Referência visual 50/100 · não altera a avaliação oficial.", painel_visual)
+        ref.setObjectName("centralM1Muted"); ref.setWordWrap(True); pv.addWidget(ref)
+        atencao.layout().addWidget(painel_visual)
+        self._central_m6_atencao = painel_visual; painel_visual.hide()
+        # Painéis positivos e de atenção acompanham textos extensos sem cortar.
+        dlayout.setStretchFactor(self.findChild(QFrame,"centralM1Positive"),1)
+        dlayout.setStretchFactor(atencao,2)
+        divisor = diag.findChild(QFrame, "topicDiagnosticDivider")
+        if divisor is not None:
+            divisor.hide()
+        # Evidências: preserva a ação de Histórico no cabeçalho da faixa.
+        evid = self.findChild(QFrame, "topicEvidenceCard")
+        evid.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        miolo.setStretchFactor(evid, 1)
+        evid.layout().setContentsMargins(12, 8, 12, 8)
+        evid.layout().setSpacing(4)
         self.proximo_historico_btn.setText("Histórico e registros  →")
-        faixa_linha.addWidget(self.proximo_historico_btn)
-        faixa_layout.addLayout(faixa_linha)
-        descricao = QLabel(
-            "Domínio, próxima revisão, diagnóstico e evidências em uma única visão."
-        )
-        descricao.setObjectName("centralResumoDescricao")
-        descricao.setWordWrap(True)
-        faixa_layout.addWidget(descricao)
-        miolo.insertWidget(0, faixa)
-        miolo.insertWidget(1, quadro)
-
-        # Ações já existentes e conectadas pela JanelaTopico.
-        self.proximo_historico_btn.setToolTip(
-            "Ver a evolução e registrar uma revisão realizada fora do aplicativo."
-        )
-
-        # Orientação curta para evitar duplicidade de registros; o registro
-        # manual continua na seção Histórico (fluxo herdado, sem alterações).
-        informativo = QFrame(conteudo)
-        informativo.setObjectName("centralResumoInformativo")
-        informativo_l = QHBoxLayout(informativo)
-        informativo_l.setContentsMargins(14, 9, 14, 9)
-        informativo_l.setSpacing(14)
-        aviso = QLabel(
-            "Respostas feitas pelo resolvedor do Vighna alimentam o histórico. "
-            "Para registrar estudos realizados fora do aplicativo, utilize Histórico."
-        )
-        aviso.setObjectName("centralResumoNota")
+        self.proximo_historico_btn.setToolTip("Ver evolução e registrar revisão externa.")
+        # Divisores no painel de evidencias, sem criar novos contadores.
+        el = evid.layout().itemAt(1).layout()
+        for i in (3, 2, 1):
+            divisor_evid = QFrame(evid)
+            divisor_evid.setObjectName("centralM2EvidenceDivider")
+            divisor_evid.setFixedWidth(1)
+            el.insertWidget(i, divisor_evid)
+        for valor in self._topic_evidence_values.values():
+            valor.setAlignment(Qt.AlignCenter)
+            caixa = valor.parentWidget()
+            caixa.layout().setContentsMargins(5, 2, 5, 2)
+            caixa.layout().setSpacing(2)
+            caixa.findChild(QLabel, "topicEvidenceCaption").setAlignment(Qt.AlignCenter)
+        # Mantém a orientação e a ação existentes em uma faixa discreta.
+        informativo = QFrame(self)
+        informativo.setObjectName("centralM1Footer")
+        il = QHBoxLayout(informativo)
+        il.setContentsMargins(8, 0, 8, 0)
+        aviso = QLabel("Respostas do resolvedor alimentam o histórico. Para estudos externos, utilize Histórico.")
+        aviso.setObjectName("centralM1Muted")
         aviso.setWordWrap(True)
-        aviso.setAccessibleName("Orientação sobre registros de estudo")
-        informativo_l.addWidget(aviso, 1)
-        abrir_estudo = QPushButton("Configurar estudo")
-        abrir_estudo.setObjectName("centralResumoAbrirEstudo")
-        abrir_estudo.setMinimumHeight(33)
-        abrir_estudo.setToolTip("Ir à seção Estudar sem abrir outra janela.")
-        abrir_estudo.clicked.connect(self.estudar_topico)
-        informativo_l.addWidget(abrir_estudo, 0)
-        # Inserir antes do stretch final originalmente criado em Resumo.
-        miolo.insertWidget(max(0, miolo.count() - 1), informativo)
-
+        aviso.setAccessibleDescription("Respostas feitas pelo resolvedor do Vighna alimentam o histórico. Para registrar estudos realizados fora do aplicativo, utilize Histórico.")
+        il.addWidget(aviso, 1)
+        abrir = QPushButton("Configurar estudo")
+        abrir.setObjectName("centralResumoAbrirEstudo")
+        abrir.setToolTip("Ir à seção Estudar sem abrir outra janela.")
+        abrir.clicked.connect(self.estudar_topico)
+        il.addWidget(abrir)
+        # Rodape fora da QScrollArea: a acao permanece inteiramente acessivel.
+        self._central_m2r1_footer = informativo
+        self.layout().addWidget(informativo)
+        self.topico_tabs.currentChanged.connect(self._central_m2r1_footer_visivel)
+        self._central_m2r1_footer_visivel(self.topico_tabs.currentIndex())
+        # Cabeçalho executivo: sem alterar os rótulos atualizados pelo motor.
+        hero = self.findChild(QFrame, "topicHeroCard")
+        hero.layout().setContentsMargins(14, 6, 14, 6)
+        hlinha = hero.layout().itemAt(0).layout()
+        bloco = hlinha.itemAt(0).layout()
+        bloco.removeWidget(self.topico_contexto_label)
+        self.topico_contexto_label.hide()  # fonte original, ainda atualizada pelo motor
+        self._central_m2_context_widgets = []
+        for nome in ("Importância", "Revisões registradas"):
+            divisor_hero = QFrame(hero)
+            divisor_hero.setObjectName("centralM2EvidenceDivider")
+            divisor_hero.setFixedWidth(1)
+            hlinha.addWidget(divisor_hero)
+            bloco_metrica = QVBoxLayout()
+            bloco_metrica.setSpacing(2)
+            valor = QLabel("—", hero)
+            valor.setObjectName("centralM2HeroImportance" if not self._central_m2_context_widgets else "centralM2HeroRevisions")
+            valor.setAlignment(Qt.AlignCenter)
+            legenda = QLabel(nome, hero)
+            legenda.setObjectName("centralM2HeroCaption")
+            legenda.setAlignment(Qt.AlignCenter)
+            bloco_metrica.addWidget(valor)
+            bloco_metrica.addWidget(legenda)
+            hlinha.addLayout(bloco_metrica)
+            self._central_m2_context_widgets.append(valor)
+        marca = QLabel(hero)
+        marca.setObjectName("centralM2HeroIcon")
+        marca.setAlignment(Qt.AlignCenter)
+        marca.setFixedSize(42,42)
+        hlinha.insertWidget(0, marca, 0, Qt.AlignVCenter)
+        self._central_m2_hero_icon = marca
         pagina.verticalScrollBar().setValue(0)
+
+    def _central_m2r1_footer_visivel(self, indice):
+        self._central_m2r1_footer.setVisible(indice == self._ABAS["resumo"])
+
+    def _central_m1_estilo(self):
+        """Estilos locais: o motor, agenda e outras páginas não são alterados."""
+        tema = normalizar_tema(getattr(self.parentWidget(), "tema_atual", "futurista"))
+        p = {
+            "futurista": dict(bg="#091421", card="#102536", edge="#2D4C60", txt="#E5F1F8", muted="#94AFC3", accent="#63CCE4", selected="#183B4E", track="#244052", jade="#176052", jade2="#104034", positive="#B5F6E2", attention="#F1D69B", warnbg="#0C1927", warnedge="#655C48", primary="#14627B"),
+            "escuro": dict(bg="#151F2D", card="#243346", edge="#496277", txt="#F1F5FA", muted="#B6CADB", accent="#8BD9EC", selected="#31566C", track="#35495B", jade="#23594D", jade2="#204338", positive="#B5F6E2", attention="#E9C786", warnbg="#1A2533", warnedge="#716348", primary="#235F75"),
+            "claro": dict(bg="#F5F9FD", card="#FFFFFF", edge="#BCD0E1", txt="#183A50", muted="#4E7087", accent="#087F9C", selected="#D4EAF3", track="#D5E4ED", jade="#E0F5EB", jade2="#EDF9F3", positive="#126C4D", attention="#805714", warnbg="#F0F5FA", warnedge="#C5B798", primary="#087F9C"),
+        }[tema]
+        p.update({
+            "futurista": dict(study_green="#16594C", study_green2="#10352F", study_green_edge="#379780", study_green_text="#A3F3D9", study_green_btn="#217A65", study_blue="#183B50", study_blue2="#102536", study_blue_edge="#37677D", study_violet="#29354C", study_violet2="#142536", study_violet_edge="#4B5974", study_violet_text="#C4C5ED"),
+            "escuro": dict(study_green="#25594C", study_green2="#203C37", study_green_edge="#558E78", study_green_text="#B8F1DC", study_green_btn="#267861", study_blue="#31566C", study_blue2="#243346", study_blue_edge="#557F92", study_violet="#38384F", study_violet2="#293346", study_violet_edge="#666D91", study_violet_text="#D0CFF4"),
+            "claro": dict(study_green="#D9F5EA", study_green2="#F2FCF7", study_green_edge="#80BFA8", study_green_text="#126C4D", study_green_btn="#17735C", study_blue="#E0F2FA", study_blue2="#F5FAFD", study_blue_edge="#8BB5C9", study_violet="#E7E7F8", study_violet2="#F8F8FC", study_violet_edge="#AAAED2", study_violet_text="#52578B"),
+        }[tema])
+        # Barra propria, com botoes Qt nativos e paginas originais do QTabWidget.
+        from PySide6.QtGui import QPixmap, QPainter, QPen, QColor, QIcon
+        from PySide6.QtCore import QRectF, QSize, QPointF
+        def icone(tipo, cor=None):
+            pm = QPixmap(24,24)
+            pm.fill(Qt.transparent)
+            painter = QPainter(pm)
+            try:
+                painter.setRenderHint(QPainter.Antialiasing)
+                pen = QPen(QColor(cor or p["accent"]), 1.7)
+                pen.setCapStyle(Qt.RoundCap)
+                pen.setJoinStyle(Qt.RoundJoin)
+                painter.setPen(pen)
+                if tipo == "resumo":
+                    for x,y in ((4,4),(13,4),(4,13),(13,13)):
+                        painter.drawRoundedRect(QRectF(x,y,7,7),1,1)
+                elif tipo == "estudar":
+                    painter.drawRoundedRect(QRectF(4,5,16,14),2,2)
+                    painter.drawLine(12,5,12,19)
+                    painter.drawLine(6,9,10,9)
+                    painter.drawLine(14,9,18,9)
+                elif tipo == "historico":
+                    painter.drawArc(QRectF(4,4,16,16),0,325*16)
+                    painter.drawLine(4,8,4,3)
+                    painter.drawLine(4,8,9,8)
+                    painter.drawLine(12,7,12,12)
+                    painter.drawLine(12,12,16,14)
+                elif tipo in ("atividade", "recuperacao"):
+                    pontos = [(3,12),(8,12),(11,5),(14,19),(17,12),(21,12)]
+                    for (x1,y1),(x2,y2) in zip(pontos,pontos[1:]):
+                        painter.drawLine(x1,y1,x2,y2)
+                elif tipo == "alvo":
+                    painter.drawEllipse(QRectF(3,3,18,18)); painter.drawEllipse(QRectF(7,7,10,10)); painter.drawPoint(12,12)
+                elif tipo == "camadas":
+                    for y in (5,10,15):
+                        painter.drawLine(4,y+3,12,y); painter.drawLine(12,y,20,y+3)
+                elif tipo == "lista":
+                    for y in (6,12,18):
+                        painter.drawLine(9,y,21,y)
+                        painter.drawLine(3,y,5,y+2)
+                        painter.drawLine(5,y+2,8,y-2)
+                elif tipo == "calendario":
+                    painter.drawRoundedRect(QRectF(4,6,16,15),2,2)
+                    painter.drawLine(4,10,20,10); painter.drawLine(8,3,8,8); painter.drawLine(16,3,16,8)
+                    painter.drawLine(8,14,11,14); painter.drawLine(14,14,17,14)
+                elif tipo == "configurar":
+                    painter.drawEllipse(QRectF(8,8,8,8))
+                    import math
+                    for j in range(8):
+                        a = j*math.pi/4
+                        painter.drawLine(QPointF(12+math.cos(a)*7,12+math.sin(a)*7), QPointF(12+math.cos(a)*10,12+math.sin(a)*10))
+                elif tipo == "play":
+                    painter.drawLine(8,4,20,12)
+                    painter.drawLine(20,12,8,20)
+                    painter.drawLine(8,20,8,4)
+                elif tipo == "positivo":
+                    painter.drawRoundedRect(QRectF(4,4,16,16),5,5)
+                    painter.drawLine(7,12,10,15)
+                    painter.drawLine(10,15,17,8)
+                elif tipo == "atencao":
+                    painter.drawLine(12,3,21,20)
+                    painter.drawLine(21,20,3,20)
+                    painter.drawLine(3,20,12,3)
+                    painter.drawLine(12,9,12,14)
+                    painter.drawPoint(12,17)
+                else:
+                    painter.drawRoundedRect(QRectF(5,4,14,16),2,2)
+                    painter.drawLine(8,9,16,9)
+                    painter.drawLine(8,13,16,13)
+                    painter.drawLine(8,17,13,17)
+            finally:
+                painter.end()
+            return pm
+        class AbaCentral(QPushButton):
+            def paintEvent(self, event):
+                super().paintEvent(event)
+                if self.isChecked():
+                    painter = QPainter(self)
+                    try:
+                        painter.setRenderHint(QPainter.Antialiasing)
+                        pen = QPen(QColor(p["accent"]), 2)
+                        pen.setCapStyle(Qt.RoundCap)
+                        painter.setPen(pen)
+                        largura = min(100, max(12, self.width() // 3))
+                        x = (self.width()-largura)//2
+                        painter.drawLine(x, self.height()-3, x+largura, self.height()-3)
+                    finally:
+                        painter.end()
+        nav = QFrame(self)
+        nav.setObjectName("centralM2Nav")
+        nav.setAccessibleName("Navegação da Central Integrada")
+        nl = QHBoxLayout(nav)
+        nl.setContentsMargins(3,2,3,2)
+        nl.setSpacing(4)
+        self._central_m2_nav = []
+        self._central_m2_nav_group = QButtonGroup(nav)
+        self._central_m2_nav_group.setExclusive(True)
+        for secao, indice in self._ABAS.items():
+            botao = AbaCentral(self.topico_tabs.tabText(indice), nav)
+            botao.setObjectName("centralM2NavButton")
+            botao.setIcon(QIcon(icone(secao)))
+            botao.setIconSize(QSize(18,18))
+            botao.setCheckable(True)
+            botao.setMinimumHeight(30)
+            botao.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            botao.setCursor(Qt.PointingHandCursor)
+            botao.setToolTip(self.topico_tabs.tabToolTip(indice))
+            botao.setAccessibleName(self.topico_tabs.tabText(indice))
+            botao.clicked.connect(lambda _checked=False, destino=secao: self.selecionar_secao(destino))
+            self._central_m2_nav_group.addButton(botao, indice)
+            self._central_m2_nav.append(botao)
+            nl.addWidget(botao, 1)
+        self.layout().insertWidget(self.layout().indexOf(self.topico_tabs), nav)
+        self.topico_tabs.tabBar().hide()
+        self._central_m2_hero_icon.setPixmap(icone("estudar").scaled(26,26,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        for marca, tipo, modo in self._central_m3_study_icons:
+            cor = {"centralEstudoRevisao": p["study_green_text"], "centralEstudoContinuar": p["study_violet_text"]}.get(modo,p["accent"])
+            marca.setPixmap(icone(tipo,cor).scaled(36,36,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        self._central_m4_cycle_icon.setPixmap(icone("historico",p["muted"]).scaled(24,24,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        # Paleta local para o grafico cronologico ja existente.
+        from PySide6.QtGui import QPalette
+        paleta_grafico = self.grafico_evolucao.palette()
+        for papel, cor in ((QPalette.Base,p["card"]),(QPalette.Text,p["txt"]),(QPalette.Mid,p["edge"]),(QPalette.Highlight,p["accent"])):
+            paleta_grafico.setColor(papel,QColor(cor))
+        self.grafico_evolucao.setPalette(paleta_grafico)
+        if hasattr(self,"_central_m5_ring"):
+            pal_anel=self._central_m5_ring.palette()
+            for papel,cor in ((QPalette.Mid,p["study_green_edge"]),(QPalette.Highlight,p["study_green_text"]),(QPalette.Text,p["txt"])):
+                pal_anel.setColor(papel,QColor(cor))
+            self._central_m5_ring.setPalette(pal_anel)
+        self.proximo_revisar_btn.setIcon(QIcon(icone("play", "#FFFFFF")))
+        self.proximo_revisar_btn.setIconSize(QSize(20,20))
+        self._estudo_revisao_btn_e03.setIcon(QIcon(icone("play", "#FFFFFF")))
+        self._estudo_revisao_btn_e03.setIconSize(QSize(18,18))
+        for nome, texto, tipo, cor in (
+            ("topicDiagnosticPositive", "Pontos fortes", "positivo", p["positive"]),
+            ("topicDiagnosticAttention", "Precisa de atenção", "atencao", p["attention"]),
+        ):
+            titulo = self.findChild(QLabel, nome)
+            titulo.setText(texto)
+            painel = titulo.parentWidget()
+            ll = painel.layout()
+            ll.removeWidget(titulo)
+            linha = QHBoxLayout()
+            linha.setSpacing(6)
+            imagem = QLabel(painel)
+            imagem.setObjectName("centralM2SmallIcon")
+            imagem.setPixmap(icone(tipo,cor).scaled(17,17,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+            linha.addWidget(imagem)
+            linha.addWidget(titulo,1)
+            ll.insertLayout(0,linha)
+        # Ícones de títulos e ações limitados ao Resumo.
+        for quadro, tipo, cor in ((self.proximo_card, "calendario", p["attention"]), (self.dominio_barra.parentWidget(), "atividade", p["accent"])):
+            ll = quadro.layout(); titulo = ll.itemAt(0).widget()
+            ll.removeWidget(titulo)
+            linha = QHBoxLayout(); linha.setSpacing(6)
+            imagem = QLabel(quadro); imagem.setObjectName("centralM2SmallIcon")
+            imagem.setPixmap(icone(tipo,cor).scaled(18,18,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+            linha.addWidget(imagem); linha.addWidget(titulo,1); ll.insertLayout(0,linha)
+        abrir = self._central_m2r1_footer.findChild(QPushButton,"centralResumoAbrirEstudo")
+        abrir.setIcon(QIcon(icone("configurar"))); abrir.setIconSize(QSize(16,16))
+        # Icones na mesma linha dos valores.
+        for campo, tipo in (("tentativas_historicas", "resumo"), ("questoes_unicas", "camadas"), ("dias_ativos_historicos", "calendario"), ("revisoes", "historico")):
+            valor = self._topic_evidence_values[campo]
+            caixa = valor.parentWidget()
+            ll = caixa.layout()
+            ll.removeWidget(valor)
+            linha = QHBoxLayout()
+            linha.setSpacing(5)
+            linha.addStretch(1)
+            img = QLabel(caixa)
+            img.setObjectName("centralM2SmallIcon")
+            img.setPixmap(icone(tipo).scaled(20,20,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+            linha.addWidget(img)
+            linha.addWidget(valor)
+            linha.addStretch(1)
+            ll.insertLayout(0,linha)
+        self._central_m2_sincronizar_nav(self.topico_tabs.currentIndex())
+        self.setStyleSheet(self.styleSheet() + ("""
+            QDialog#centralIntegradaTopico { background: %(bg)s; }
+            QDialog#centralIntegradaTopico QFrame#centralM2Nav { background: %(card)s; border: 1px solid %(edge)s; border-radius: 8px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2NavButton { background: transparent; color: %(muted)s; border: 1px solid transparent; border-bottom: 2px solid transparent; border-radius: 5px; padding: 5px 10px; font-weight: 600; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2NavButton:checked { background: %(selected)s; color: %(txt)s; border-bottom-color: transparent; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2NavButton:hover { background: %(selected)s; color: %(txt)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2NavButton:focus { border: 1px solid transparent; border-top: 1px solid %(muted)s; border-bottom: 2px solid transparent; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2NavButton { min-height: 20px; padding: 3px 10px; }
+            QDialog#centralIntegradaTopico QFrame#centralM6Divider { background: %(edge)s; border: none; }
+            QDialog#centralIntegradaTopico QFrame#centralM6AttentionMetrics, QDialog#centralIntegradaTopico QWidget#centralM6MetricCell { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#centralM6AttentionValue { background: transparent; border: none; color: %(attention)s; font-size: 17px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#centralM6AttentionName { background: transparent; border: none; color: %(muted)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#centralM2R1Delay { color: %(attention)s; font-size: 25px; font-weight: 700; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2R1Help { color: %(muted)s; background: transparent; border: 1px solid transparent; border-radius: 4px; min-height: 16px; padding: 2px 6px; font-size: 11px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM2R1Help:hover, QDialog#centralIntegradaTopico QPushButton#centralM2R1Help:focus { border-color: %(accent)s; color: %(txt)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralResumoAbrirEstudo { background: %(card)s; color: %(txt)s; border: 1px solid %(edge)s; border-radius: 6px; min-height: 22px; padding: 3px 12px; }
+            QDialog#centralIntegradaTopico QPushButton#centralResumoAbrirEstudo:hover, QDialog#centralIntegradaTopico QPushButton#centralResumoAbrirEstudo:focus { border-color: %(accent)s; }
+            QDialog#centralIntegradaTopico QFrame#centralM1Footer QLabel#centralM1Muted { color: %(muted)s; font-size: 12px; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM2HeroIcon { background: %(selected)s; border: 1px solid %(edge)s; border-radius: 8px; }
+            QDialog#centralIntegradaTopico QLabel#centralM2HeroImportance { color: %(attention)s; font-size: 20px; font-weight: 700; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM2HeroRevisions { color: %(accent)s; font-size: 20px; font-weight: 700; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM2HeroCaption { color: %(muted)s; font-size: 11px; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QFrame#centralM2EvidenceDivider { background: %(edge)s; border: none; }
+            QDialog#centralIntegradaTopico QWidget#centralM2MetricGroup, QDialog#centralIntegradaTopico QWidget#centralM2MetricBar { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM2SmallIcon { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QFrame#topicHeroCard { background: %(card)s; border: 1px solid %(edge)s; border-radius: 9px; }
+            QDialog#centralIntegradaTopico QLabel#topicHeroTitle { color: %(txt)s; font-size: 23px; font-weight: 700; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#topicBreadcrumb, QDialog#centralIntegradaTopico QLabel#topicHeroSubtitle { color: %(muted)s; font-size: 12px; background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QTabWidget::pane { background: %(bg)s; border: none; }
+            QWidget#topicOverviewContent, QScrollArea#topicOverviewScroll, QFrame#topicSummaryCard, QFrame#centralM1Footer { background: transparent; border: none; }
+            QFrame#centralM1Domain, QFrame#topicDomainCardModern, QFrame#topicDiagnosticCard, QFrame#topicEvidenceCard { background: %(card)s; border: 1px solid %(edge)s; border-radius: 9px; }
+            QFrame#centralM1Review { background: %(card)s; border: 1px solid %(edge)s; border-radius: 9px; }
+            QFrame#centralM1Positive { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(jade)s,stop:1 %(jade2)s); border: 1px solid %(edge)s; border-radius: 6px; }
+            QFrame#centralM1Attention { background: %(warnbg)s; border: 1px solid %(warnedge)s; border-radius: 6px; }
+            QFrame#topicEvidenceMetric { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel { background: transparent; border: none; color: %(txt)s; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#centralM1Muted, QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicSummaryExplanation, QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicEvidenceCaption, QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicLastPractice { color: %(muted)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicSummaryEyebrow { color: %(muted)s; font-size: 12px; font-weight: 600; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDomainLevelModern { color: %(accent)s; font-size: 21px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDomainTitleModern { color: %(txt)s; font-size: 15px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextStatus { color: %(txt)s; font-size: 19px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextStatus[scheduleState="overdue"], QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextStatus[scheduleState="today"] { color: %(attention)s; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextDate { color: %(txt)s; font-size: 18px; font-weight: 600; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextDescription, QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicNextMeta { color: %(muted)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDiagnosticPositive { color: %(positive)s; font-weight: 700; font-size: 13px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDiagnosticAttention { color: %(attention)s; font-weight: 700; font-size: 13px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDomainInsightText { font-size: 12px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDomainVisualObservation { color: %(attention)s; font-size: 11px; background: transparent; border: none; padding: 0; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicDomainComponentValueModern { color: %(accent)s; font-size: 15px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QLabel#topicEvidenceValue { color: %(accent)s; font-size: 25px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicNextPrimaryButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #18758E,stop:1 #11566F); color: white; border: 1px solid %(accent)s; border-radius: 8px; padding: 6px 14px; font-size: 14px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicNextPrimaryButton:pressed:enabled { background: #10465A; }
+            QDialog#centralIntegradaTopico QScrollArea#centralM3HubScroll, QDialog#centralIntegradaTopico QWidget#centralEstudoEscolhas { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM3HubTitle { background: transparent; border: none; color: %(txt)s; font-size: 22px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QLabel#centralM3HubDescription, QDialog#centralIntegradaTopico QLabel#centralM3StudyDescription, QDialog#centralIntegradaTopico QLabel#centralM3CycleStatus { background: transparent; border: none; color: %(muted)s; font-size: 13px; }
+            QDialog#centralIntegradaTopico QFrame#centralM3StudyCard, QDialog#centralIntegradaTopico QFrame#centralM3CyclePanel { background: %(card)s; border: 1px solid %(edge)s; border-radius: 10px; }
+            QDialog#centralIntegradaTopico QFrame#centralM3StudyCard[mode="centralEstudoRevisao"] { border-color: %(accent)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyIcon { background: %(selected)s; border: 1px solid %(edge)s; border-radius: 9px; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyKicker { background: transparent; border: none; color: %(muted)s; font-size: 11px; font-weight: 600; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyTitle { background: transparent; border: none; color: %(txt)s; font-size: 20px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton { background: %(selected)s; color: %(txt)s; border: 1px solid %(edge)s; border-radius: 7px; padding: 5px 10px; font-weight: 600; font-size: 13px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton[mode="centralEstudoRevisao"] { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #18758E,stop:1 #11566F); color: white; border-color: %(accent)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton:hover:enabled, QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton:focus:enabled { border: 2px solid %(accent)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton:pressed:enabled { background: %(primary)s; color: white; }
+            QDialog#centralIntegradaTopico QFrame#centralM3StudyCard[mode="centralEstudoRevisao"] { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(study_green)s,stop:1 %(study_green2)s); border-color: %(study_green_edge)s; }
+            QDialog#centralIntegradaTopico QFrame#centralM3StudyCard[mode="centralEstudoPersonalizar"] { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(study_blue)s,stop:1 %(study_blue2)s); border-color: %(study_blue_edge)s; }
+            QDialog#centralIntegradaTopico QFrame#centralM3StudyCard[mode="centralEstudoContinuar"] { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(study_violet)s,stop:1 %(study_violet2)s); border-color: %(study_violet_edge)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyIcon[mode="centralEstudoRevisao"] { background: %(study_green2)s; border-color: %(study_green_edge)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyIcon[mode="centralEstudoContinuar"] { background: %(study_violet2)s; border-color: %(study_violet_edge)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyKicker[mode="centralEstudoRevisao"] { color: %(study_green_text)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM3StudyKicker[mode="centralEstudoContinuar"] { color: %(study_violet_text)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton[mode="centralEstudoRevisao"]:enabled { background: %(study_green_btn)s; color: white; border-color: %(study_green_edge)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton[mode="centralEstudoContinuar"]:enabled { background: %(study_violet_edge)s; color: white; border-color: %(study_violet_text)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM3StudyButton:disabled { background: %(bg)s; color: %(muted)s; border: 1px solid %(edge)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM4CycleIcon { background: %(selected)s; border: 1px solid %(edge)s; border-radius: 8px; }
+            QDialog#centralIntegradaTopico QScrollArea#topicHistoryScroll, QDialog#centralIntegradaTopico QWidget#topicHistoryContent { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QFrame#topicEvolutionCard, QDialog#centralIntegradaTopico QFrame#topicHistoryCard, QDialog#centralIntegradaTopico QFrame#topicHistoryDetailsCard, QDialog#centralIntegradaTopico QFrame#topicHistorySummary { background: %(card)s; border: 1px solid %(edge)s; border-radius: 9px; }
+            QDialog#centralIntegradaTopico QLabel#centralM4HistoryTitle, QDialog#centralIntegradaTopico QWidget#topicHistoryContent QLabel#topicSectionTitle { background: transparent; border: none; color: %(txt)s; font-size: 17px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QFrame#centralM4HistoryMetrics, QDialog#centralIntegradaTopico QWidget#centralM4HistoryMetric { background: transparent; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM4HistoryValue { background: transparent; border: none; color: %(accent)s; font-size: 22px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QLabel#centralM4HistoryCaption, QDialog#centralIntegradaTopico QLabel#centralM4HistorySummary { background: transparent; border: none; color: %(muted)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QWidget#centralM4HistoryChart { background: %(card)s; border: none; }
+            QDialog#centralIntegradaTopico QLabel#centralM4HistoryValue[evolutionTrend="up"] { color: %(study_green_text)s; }
+            QDialog#centralIntegradaTopico QLabel#centralM4HistoryValue[evolutionTrend="down"] { color: %(attention)s; }
+            QDialog#centralIntegradaTopico QFrame#centralM5DetailResult { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %(study_green)s,stop:1 %(study_green2)s); border: 1px solid %(study_green_edge)s; border-radius: 7px; }
+            QDialog#centralIntegradaTopico QLabel#centralM5DetailCaption { background: transparent; border: none; color: %(txt)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QLabel#centralM5DetailValue { background: transparent; border: none; color: %(study_green_text)s; font-size: 20px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QLabel#centralM5ContextValue { background: transparent; border: none; color: %(accent)s; font-size: 15px; font-weight: 700; }
+            QDialog#centralIntegradaTopico QLabel#centralM5AgendaHint { background: transparent; border: none; color: %(attention)s; font-size: 12px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1Register { background: %(primary)s; border: 1px solid %(accent)s; border-radius: 6px; color: white; font-weight: 600; padding: 4px 10px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1Register:hover:enabled { border-color: %(txt)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1Register:disabled { background: %(bg)s; color: %(muted)s; border-color: %(edge)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1DetailTab { background: %(bg)s; color: %(muted)s; border: 1px solid %(edge)s; border-radius: 4px; padding: 2px 5px; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1DetailTab:checked { background: %(selected)s; color: %(txt)s; border-bottom: 2px solid %(accent)s; }
+            QDialog#centralIntegradaTopico QPushButton#centralM5R1DetailTab:focus { border-color: %(accent)s; }
+            QDialog#centralIntegradaTopico QTableWidget#centralM5R1LinkedTable { background: %(bg)s; alternate-background-color: %(card)s; color: %(txt)s; border: 1px solid %(edge)s; border-radius: 5px; font-size: 12px; }
+            QDialog#centralIntegradaTopico QTableWidget#centralM5R1LinkedTable QHeaderView::section { background: %(selected)s; color: %(txt)s; border: none; padding: 3px 2px; font-size: 11px; }
+            QDialog#centralIntegradaTopico QTableWidget#centralM5R1LinkedTable::item { padding: 1px 2px; border: none; }
+            QDialog#centralIntegradaTopico QFrame#topicHistorySummary QLabel#topicDomainEvidenceModern { background: transparent; border: none; color: %(muted)s; font-size: 11px; }
+            QDialog#centralIntegradaTopico QFrame#topicHistoryDetailsCard QTextEdit#detailsReadOnly { padding: 4px; font-size: 12px; }
+            QDialog#centralIntegradaTopico QTableWidget#topicHistoryTable { background: %(bg)s; alternate-background-color: %(card)s; selection-background-color: %(selected)s; selection-color: %(txt)s; border: 1px solid %(edge)s; border-radius: 6px; }
+            QDialog#centralIntegradaTopico QTableWidget#topicHistoryTable::item:selected { background: %(selected)s; color: %(txt)s; border-bottom: 1px solid %(edge)s; }
+            QDialog#centralIntegradaTopico QTableWidget#topicHistoryTable QHeaderView::section { background: %(selected)s; color: %(txt)s; border: none; padding: 5px 6px; }
+            QDialog#centralIntegradaTopico QTextEdit#detailsReadOnly { background: %(bg)s; color: %(txt)s; border: 1px solid %(edge)s; border-radius: 6px; padding: 7px; }
+            QDialog#centralIntegradaTopico QPushButton#topicHistoryButton, QDialog#centralIntegradaTopico QPushButton#topicHistoryDeleteButton { min-height: 20px; padding: 4px 8px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicNextPrimaryButton:hover:enabled { border: 2px solid %(txt)s; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicNextPrimaryButton:focus { border: 2px solid %(accent)s; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicNextPrimaryButton:disabled { background: %(bg)s; color: %(muted)s; border-color: %(edge)s; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicEvidenceLink { background: %(bg)s; color: %(txt)s; border: 1px solid %(edge)s; border-radius: 5px; padding: 4px 9px; }
+            QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicEvidenceLink:hover, QDialog#centralIntegradaTopico QWidget#topicOverviewContent QPushButton#topicEvidenceLink:focus { border-color: %(accent)s; }
+        """ % p))
+        # Medidas compactas aplicadas somente aos botoes do Resumo.
+        self.proximo_revisar_btn.setMinimumHeight(42)
+        self.proximo_revisar_btn.setMaximumHeight(46)
+        self.proximo_historico_btn.setMinimumHeight(28)
+        self._central_m2r1_footer.findChild(QPushButton, "centralResumoAbrirEstudo").setMinimumHeight(30)
+        # A referência de 50 já existia na observação do motor; não é limiar oficial.
+        class BarraVisual(QWidget):
+            def __init__(self, fonte, parent):
+                super().__init__(parent)
+                self.fonte = fonte
+                self.setObjectName("centralM2MetricBar")
+                self.setAttribute(Qt.WA_StyledBackground, False)
+                self.setAutoFillBackground(False)
+                self.setStyleSheet("background: transparent; border: none;")
+                self.setFixedHeight(11)
+                self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+                self.setToolTip(fonte.toolTip())
+                fonte.valueChanged.connect(self._atualizar)
+                self._atualizar(fonte.value())
+
+            def _atualizar(self, v):
+                self.setAccessibleName(f"Indicador: {v} de 100. Referência visual: 50.")
+                self.update()
+
+            def paintEvent(self, event):
+                painter = QPainter(self)
+                try:
+                    painter.setRenderHint(QPainter.Antialiasing)
+                    w = max(0, self.width()-2)
+                    r = QRectF(1, 2, w, 7)
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(QColor(p["track"]))
+                    painter.drawRoundedRect(r, 3, 3)
+                    v = max(0, min(100, self.fonte.value()))
+                    if v:
+                        painter.setBrush(QColor(p["attention"] if v < 50 else (p["positive"] if v >= 85 else p["accent"])))
+                        painter.drawRoundedRect(QRectF(1,2,w*v/100,7),3,3)
+                    painter.setPen(QPen(QColor(p["muted"]), 1))
+                    x = int(1+w/2)
+                    painter.drawLine(x,0,x,10)
+                finally:
+                    painter.end()
+
+        for campo, barra in self._topic_metric_bars.items():
+            grupo = barra.parentWidget()
+            grupo.setObjectName("centralM2MetricGroup")
+            grupo.setAutoFillBackground(False)
+            grupo.setAttribute(Qt.WA_StyledBackground, False)
+            grupo.setStyleSheet("QWidget#centralM2MetricGroup { background: transparent; border: none; }")
+            layout = grupo.layout()
+            layout.removeWidget(barra)
+            barra.hide()
+            layout.setSpacing(5)
+            linha = layout.itemAt(0).layout()
+            if linha is not None:
+                tipo = {"dominio_desempenho":"alvo", "dominio_variedade":"camadas", "dominio_estabilidade":"atividade", "dominio_recencia":"historico", "dominio_erros":"recuperacao", "dominio_evidencia_score":"resumo"}.get(campo,"resumo")
+                img = QLabel(grupo)
+                img.setObjectName("centralM2SmallIcon")
+                img.setPixmap(icone(tipo, p["muted"]).scaled(14,14,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                linha.insertWidget(0,img)
+            visual = BarraVisual(barra, grupo)
+            layout.addWidget(visual)
+            def atualizar(v, label=getattr(self, campo)):
+                cor = p["attention"] if v < 50 else (p["positive"] if v >= 85 else p["accent"])
+                label.setStyleSheet("color: %s; font-weight: 700; font-size: 15px; background: transparent; border: none;" % cor)
+            barra.valueChanged.connect(atualizar)
+            atualizar(barra.value())
+
+    def _central_m2_sincronizar_nav(self, indice):
+        botoes = getattr(self, "_central_m2_nav", ())
+        if 0 <= indice < len(botoes):
+            botoes[indice].setChecked(True)
+
+    def _central_m2_contexto(self):
+        # Espelha o texto oficial sem consultar banco nem recalcular dados.
+        widgets = getattr(self, "_central_m2_context_widgets", ())
+        if len(widgets) != 2:
+            return
+        import re
+        texto = self.topico_contexto_label.text()
+        match = re.fullmatch(r"Importância\s+(.+?)\s*•\s*(\d+)\s+revis(?:ão|ões)\s+registrada(?:s)?", texto)
+        if match:
+            widgets[0].setText(match.group(1))
+            widgets[1].setText(match.group(2))
+            for w in widgets:
+                w.setToolTip(texto)
+        else:
+            widgets[0].setText("—")
+            widgets[1].setText("—")
+            for w in widgets:
+                w.setToolTip(texto)
+
+    def carregar_historico(self):
+        resultado = super().carregar_historico()
+        self._central_m2_contexto()
+        self._central_m2r1_atualizar_agenda()
+        self._central_m4_atualizar_historico()
+        return resultado
 
     def _criar_secao_transicao(self, titulo, descricao, acoes):
         pagina = QWidget(self.topico_tabs)
@@ -73228,86 +75477,29 @@ class CentralIntegradaTopico(JanelaTopico):
         return pagina
 
     def _configurar_ergonomia_e05(self):
-        """E05: somente ergonomia e apresentacao da Central Integrada.
-
-        Atalhos tem escopo da janela e nao alteram a selecao de questoes,
-        dados persistentes, sequencia de revisao ou regras do configurador.
-        """
-        aba = self.topico_tabs.tabBar()
-        aba.setAccessibleName("Navegação da Central Integrada do Tópico")
-        aba.setFocusPolicy(Qt.StrongFocus)
-        aba.setExpanding(True)
-        aba.setUsesScrollButtons(False)
-        aba.setElideMode(Qt.ElideRight)
+        """M2: atalhos das tres paginas restantes; nenhuma consulta oculta."""
         descricoes = {
             "resumo": "Domínio, diagnóstico, agenda e próxima revisão",
             "estudar": "Revisão inteligente, bateria personalizada e ciclos",
-            "questoes": "Pesquisa, consulta e visualização de questões",
             "historico": "Evolução, registros e revisões externas",
         }
         self._central_atalhos_e05 = []
-        for numero, secao in enumerate(("resumo", "estudar", "questoes", "historico"), 1):
-            indice = self._ABAS[secao]
-            self.topico_tabs.setTabToolTip(
-                indice, f"Alt+{numero} · {descricoes[secao]}"
-            )
+        for numero, secao in enumerate(self._ABAS, 1):
+            self.topico_tabs.setTabToolTip(self._ABAS[secao], f"Alt+{numero} · {descricoes[secao]}")
             atalho = QShortcut(QKeySequence(f"Alt+{numero}"), self)
             atalho.setContext(Qt.WidgetWithChildrenShortcut)
-            atalho.activated.connect(
-                lambda destino=secao: self.selecionar_secao(destino)
-            )
+            atalho.activated.connect(lambda destino=secao: self.selecionar_secao(destino))
             self._central_atalhos_e05.append(atalho)
-
-        localizar = QShortcut(QKeySequence("Ctrl+F"), self)
-        localizar.setContext(Qt.WidgetWithChildrenShortcut)
-        localizar.activated.connect(self._focar_busca_questoes_e05)
-        self._central_atalhos_e05.append(localizar)
-
-        self._questoes_busca_e04.setMinimumHeight(34)
-        self._questoes_busca_e04.setAccessibleName("Pesquisar questões do tópico")
-        self._questoes_busca_e04.setAccessibleDescription(
-            "Pesquisa pelo enunciado, identificação, banca ou capítulo. "
-            "Use Ctrl+F em qualquer aba para acessar este campo."
-        )
-        self._questoes_status_e04.setMinimumHeight(34)
-        self._questoes_status_e04.setAccessibleName("Filtrar situação das questões")
-        self._questoes_tabela_e04.setAccessibleName("Questões vinculadas ao tópico")
-        self._questoes_tabela_e04.setAlternatingRowColors(True)
-        self._questoes_tabela_e04.setHorizontalScrollMode(
-            QAbstractItemView.ScrollPerPixel
-        )
-        self._questoes_tabela_e04.setVerticalScrollMode(
-            QAbstractItemView.ScrollPerPixel
-        )
-        self._questoes_tabela_e04.setTabKeyNavigation(False)
-        self._questoes_tabela_e04.setFocusPolicy(Qt.StrongFocus)
-        self._questoes_ver_e04.setToolTip(
-            "Visualizar a questão selecionada sem sair da Central."
-        )
-        self._questoes_ver_e04.setAccessibleName("Visualizar questão selecionada")
-        self._estudo_pilha_e03.setAccessibleName(
-            "Modalidades de estudo e configurador de bateria"
-        )
+        self._estudo_pilha_e03.setAccessibleName("Modalidades de estudo e configurador de bateria")
         self._estudo_status_e03.setAccessibleName("Situação do ciclo de estudo")
-        self._historico_pilha_e04.setAccessibleName(
-            "Histórico de revisões e formulário de registro externo"
-        )
-        for controle in (
-            self._estudo_revisao_btn_e03, self._estudo_personalizar_btn_e03,
-            self._estudo_continuar_btn_e03, self._questoes_ver_e04,
-            self._questoes_gerenciar_e04,
-        ):
+        self._historico_pilha_e04.setAccessibleName("Histórico de revisões e formulário de registro externo")
+        for controle in (self._estudo_revisao_btn_e03, self._estudo_personalizar_btn_e03, self._estudo_continuar_btn_e03):
             controle.setCursor(Qt.PointingHandCursor)
         self._aplicar_identidade_visual_e05()
 
     def _focar_busca_questoes_e05(self):
-        """Ctrl+F local: filtra as questões sem modificar o estado de estudo."""
-        self.selecionar_secao("questoes")
-        # Uma visualizacao detalhada nao deve esconder o campo de pesquisa.
-        if self._questoes_pilha_e04.currentIndex() != 0:
-            self._voltar_lista_questoes_e04()
-        self._questoes_busca_e04.setFocus(Qt.ShortcutFocusReason)
-        self._questoes_busca_e04.selectAll()
+        # Compatibilidade com eventual chamada antiga: usar o banco oficial.
+        self._abrir_questoes_legadas()
 
     def _aplicar_identidade_visual_e05(self):
         """Paleta local ciano/dourado com baixo brilho, sem timer ou animacao."""
@@ -73518,17 +75710,20 @@ class CentralIntegradaTopico(JanelaTopico):
         self.setStyleSheet(self.styleSheet() + qss)
 
     def selecionar_secao(self, secao="resumo"):
+        if str(secao) == "questoes":
+            # A entrada externa normal e redirecionada antes de criar o dialogo.
+            self._abrir_questoes_legadas()
+            return
         indice = self._ABAS.get(str(secao), 0)
         self.topico_tabs.setCurrentIndex(indice)
-        if indice == self._ABAS["questoes"] and not self._questoes_carregadas_e04:
-            self._carregar_questoes_e04()
+        self._central_m2_sincronizar_nav(indice)
 
     def estudar_topico(self):
         # A chamada pode vir inclusive de botoes herdados da visao geral.
         self.selecionar_secao("estudar")
 
     def ver_questoes_topico(self):
-        self.selecionar_secao("questoes")
+        self._abrir_questoes_legadas()
 
     def _abrir_configurador_legado(self):
         if topico_esta_pausado(self.topico_id):
@@ -74846,243 +77041,203 @@ class JanelaConteudosConcurso(QDialog):
 class JanelaConcursos(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setWindowTitle("Perfis de concurso")
+        self.resize(920, 470)
+        self.setMinimumSize(780, 420)
+        self._cyan, self._mint, self._gold, self._coral = _vighnareview_style(self)
+        self.setObjectName('vighnaProfilesDialog')
+        claro = self._cyan == '#137b95'
+        escuro = self._cyan == '#8fcde0'
+        muted = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        edge = '#c7d5df' if claro else '#3b4651' if escuro else '#294858'
+        self._muted = muted
+        self._ativo_id = None
+        self.setStyleSheet(self.styleSheet().replace('vighnaReviewDialog','vighnaProfilesDialog') + f"""
+            QDialog#vighnaProfilesDialog QLabel[profileRole="active"] {{ color:{self._mint}; font-size:15pt; font-weight:700; }}
+            QDialog#vighnaProfilesDialog QLabel[profileRole="selected"] {{ color:{self._cyan}; font-weight:600; }}
+            QDialog#vighnaProfilesDialog QLabel[profileRole="hint"] {{ color:{self._gold}; font-size:9pt; }}
+            QDialog#vighnaProfilesDialog QPushButton[profileAction="delete"]:enabled {{ color:{self._coral}; }}
+            QDialog#vighnaProfilesDialog QTableWidget {{ border-radius:7px; outline:0; }}
+            QDialog#vighnaProfilesDialog QTableWidget::item {{ padding:5px 8px; border-bottom:1px solid {edge}; }}
+            QDialog#vighnaProfilesDialog QHeaderView::section {{ padding:8px 6px; font-weight:600; }}
+        """)
 
-        self.setWindowTitle(
-            "Perfis de concurso"
-        )
-        self.resize(
-            680,
-            480
-        )
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18,15,18,14)
+        layout.setSpacing(8)
+        topo = QHBoxLayout()
+        titulos = QVBoxLayout(); titulos.setSpacing(3)
+        titulos.addWidget(_vighnareview_label('CENTRAL DE RECURSOS  /  PERFIS', 'eyebrow'))
+        titulos.addWidget(_vighnareview_label('Perfis de concurso', 'title'))
+        titulos.addWidget(_vighnareview_label('Organize as matérias, os tópicos e a importância de cada conteúdo por concurso.'))
+        topo.addLayout(titulos,1)
+        novo = QPushButton('Novo perfil')
+        novo.setProperty('rvPrimary',True)
+        novo.setIcon(QIcon(JanelaNovoTopicoEstruturado._icone_topico('plus','#f0fbff',16)))
+        novo.setIconSize(QSize(16,16))
+        novo.setAutoDefault(False)
+        novo.clicked.connect(self.novo_perfil)
+        topo.addWidget(novo,0,Qt.AlignVCenter)
+        layout.addLayout(topo)
 
-        layout = QVBoxLayout(
-            self
-        )
+        ativo, bloco = _vighnareview_card()
+        bloco.setContentsMargins(13,9,13,9)
+        linha = QHBoxLayout(); linha.setSpacing(12)
+        info = QVBoxLayout(); info.setSpacing(2)
+        info.addWidget(_vighnareview_label('PERFIL EM USO','eyebrow'))
+        self._nome_ativo = _vighnareview_label('—')
+        self._nome_ativo.setProperty('profileRole','active')
+        self._nome_ativo.setTextFormat(Qt.PlainText)
+        info.addWidget(self._nome_ativo)
+        linha.addLayout(info,1)
+        self._conteudo_ativo = _vighnareview_label('—')
+        self._conteudo_ativo.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._conteudo_ativo.setWordWrap(False)
+        linha.addWidget(self._conteudo_ativo,0)
+        bloco.addLayout(linha)
+        layout.addWidget(ativo)
 
-        titulo = QLabel(
-            "Perfis de concurso"
-        )
-        titulo.setObjectName(
-            "pageTitle"
-        )
-        layout.addWidget(
-            titulo
-        )
-
-        explicacao = QLabel(
-            "Cada perfil controla quais matérias e tópicos pertencem "
-            "ao concurso e também a importância 1–5 de cada tópico. "
-            "O perfil Padrão preserva o conteúdo que já existia."
-        )
-        explicacao.setWordWrap(
-            True
-        )
-        layout.addWidget(
-            explicacao
-        )
-
+        centro = QHBoxLayout(); centro.setSpacing(8)
+        painel, corpo = _vighnareview_card()
+        corpo.setContentsMargins(10,8,10,8); corpo.setSpacing(6)
+        barra = QHBoxLayout()
+        barra.addWidget(_vighnareview_label('Perfis cadastrados','section'),1)
+        self._total_perfis = _vighnareview_label('0 perfis')
+        barra.addWidget(self._total_perfis)
+        corpo.addLayout(barra)
         self.tabela = QTableWidget()
-        self.tabela.setColumnCount(
-            3
-        )
-        self.tabela.setHorizontalHeaderLabels([
-            "Perfil",
-            "Situação",
-            "Conteúdo incluído"
-        ])
+        self.tabela.setColumnCount(4)
+        self.tabela.setHorizontalHeaderLabels(['Perfil','Situação','Matérias','Tópicos'])
+        self.tabela.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tabela.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tabela.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tabela.setAlternatingRowColors(True)
+        self.tabela.setShowGrid(False)
+        self.tabela.setWordWrap(False)
+        self.tabela.setTextElideMode(Qt.ElideRight)
+        self.tabela.verticalHeader().setVisible(False)
+        cab = self.tabela.horizontalHeader()
+        cab.setSectionResizeMode(0,QHeaderView.Stretch)
+        for coluna, largura in ((1,166),(2,78),(3,77)):
+            cab.setSectionResizeMode(coluna,QHeaderView.Fixed)
+            self.tabela.setColumnWidth(coluna,largura)
+        self.tabela.horizontalHeaderItem(0).setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        corpo.addWidget(self.tabela,1)
+        self._vazio_perfis = _vighnareview_label('Nenhum perfil cadastrado.')
+        self._vazio_perfis.setAlignment(Qt.AlignCenter)
+        corpo.addWidget(self._vazio_perfis)
+        centro.addWidget(painel,1)
 
-        self.tabela.setSelectionBehavior(
-            QAbstractItemView.SelectRows
-        )
-        self.tabela.setSelectionMode(
-            QAbstractItemView.SingleSelection
-        )
-        self.tabela.setEditTriggers(
-            QAbstractItemView.NoEditTriggers
-        )
+        lateral, acoes = _vighnareview_card()
+        lateral.setFixedWidth(236)
+        acoes.setContentsMargins(11,9,11,9); acoes.setSpacing(5)
+        acoes.addWidget(_vighnareview_label('Gerenciar perfil','section'))
+        self._nome_selecionado = _vighnareview_label('Selecione um perfil na lista.')
+        self._nome_selecionado.setTextFormat(Qt.PlainText)
+        self._nome_selecionado.setProperty('profileRole','selected')
+        acoes.addWidget(self._nome_selecionado)
+        self._botoes_perfil = {}
+        for chave, texto, metodo in (
+            ('usar','Usar este perfil',self.usar_perfil),
+            ('conteudos','Configurar conteúdos',self.editar_conteudos),
+            ('duplicar','Duplicar perfil',self.duplicar_perfil),
+            ('renomear','Renomear',self.renomear_perfil),
+            ('excluir','Excluir perfil',self.excluir_perfil),
+        ):
+            botao = QPushButton(texto)
+            botao.setAutoDefault(False)
+            if chave == 'usar':
+                botao.setProperty('rvPrimary',True)
+            elif chave == 'excluir':
+                botao.setProperty('profileAction','delete')
+            botao.clicked.connect(metodo)
+            acoes.addWidget(botao)
+            self._botoes_perfil[chave] = botao
+        acoes.addStretch(1)
+        centro.addWidget(lateral)
+        layout.addLayout(centro,1)
 
-        self.tabela.horizontalHeader().setSectionResizeMode(
-            0,
-            QHeaderView.Stretch
-        )
-        self.tabela.horizontalHeader().setSectionResizeMode(
-            1,
-            QHeaderView.ResizeToContents
-        )
-        self.tabela.horizontalHeader().setSectionResizeMode(
-            2,
-            QHeaderView.ResizeToContents
-        )
-
-        layout.addWidget(
-            self.tabela,
-            1
-        )
-
-        botoes = QHBoxLayout()
-
-        novo = QPushButton(
-            "+ Novo perfil"
-        )
-        novo.clicked.connect(
-            self.novo_perfil
-        )
-
-        duplicar = QPushButton(
-            "Duplicar selecionado"
-        )
-        duplicar.clicked.connect(
-            self.duplicar_perfil
-        )
-
-        conteudos = QPushButton(
-            "Conteúdos do perfil"
-        )
-        conteudos.clicked.connect(
-            self.editar_conteudos
-        )
-
-        renomear = QPushButton(
-            "Renomear"
-        )
-        renomear.clicked.connect(
-            self.renomear_perfil
-        )
-
-        excluir = QPushButton(
-            "Excluir"
-        )
-        excluir.clicked.connect(
-            self.excluir_perfil
-        )
-
-        usar = QPushButton(
-            "Usar selecionado"
-        )
-        usar.clicked.connect(
-            self.usar_perfil
-        )
-
-        fechar = QPushButton(
-            "Fechar"
-        )
-        fechar.clicked.connect(
-            self.accept
-        )
-
-        botoes.addWidget(
-            novo
-        )
-        botoes.addWidget(
-            duplicar
-        )
-        botoes.addWidget(
-            conteudos
-        )
-        botoes.addWidget(
-            renomear
-        )
-        botoes.addWidget(
-            excluir
-        )
-        botoes.addStretch()
-        botoes.addWidget(
-            usar
-        )
-        botoes.addWidget(
-            fechar
-        )
-
-        layout.addLayout(
-            botoes
-        )
-
+        rodape = QHBoxLayout()
+        aviso = _vighnareview_label('O perfil Padrão preserva o conteúdo original e não pode ser renomeado ou excluído.')
+        aviso.setProperty('profileRole','hint')
+        rodape.addWidget(aviso,1)
+        fechar = QPushButton('Fechar')
+        fechar.setAutoDefault(False)
+        fechar.clicked.connect(self.accept)
+        rodape.addWidget(fechar)
+        layout.addLayout(rodape)
+        self.tabela.itemSelectionChanged.connect(self._atualizar_acoes_perfil)
         self.carregar()
 
     def carregar(self):
+        anterior = self.selecionado()[0]
         concursos = listar_concursos()
         ativo_id = obter_concurso_ativo()[0]
+        self._ativo_id = ativo_id
+        self._nome_ativo.setText('—')
+        self._nome_ativo.setToolTip('')
+        self._conteudo_ativo.setText('—')
+        total = len(concursos)
+        self._total_perfis.setText(f'{total} perfil' if total == 1 else f'{total} perfis')
+        self._vazio_perfis.setVisible(total == 0)
+        self.tabela.blockSignals(True)
+        self.tabela.clearSelection()
+        self.tabela.setRowCount(total)
+        restaurar = -1
 
-        self.tabela.setRowCount(
-            len(concursos)
-        )
+        for linha, concurso in enumerate(concursos):
+            concurso_id, nome, e_padrao = concurso[0], concurso[1], bool(concurso[2])
+            em_uso = concurso_id == ativo_id
+            situacao = ('Em uso · Padrão' if e_padrao else 'Em uso') if em_uso else ('Padrão' if e_padrao else 'Disponível')
+            item_nome = QTableWidgetItem(nome)
+            item_nome.setData(Qt.UserRole,concurso_id)
+            item_nome.setData(Qt.UserRole+1,e_padrao)
+            item_nome.setToolTip(nome)
+            if em_uso:
+                fonte = item_nome.font(); fonte.setBold(True); item_nome.setFont(fonte)
+                item_nome.setForeground(QBrush(QColor(self._mint)))
+            self.tabela.setItem(linha,0,item_nome)
 
-        for linha, concurso in enumerate(
-            concursos
-        ):
-            concurso_id = concurso[0]
-            nome = concurso[1]
-            e_padrao = bool(
-                concurso[2]
-            )
+            item_estado = QTableWidgetItem(situacao)
+            item_estado.setTextAlignment(Qt.AlignCenter)
+            item_estado.setForeground(QBrush(QColor(self._mint if em_uso else self._gold if e_padrao else self._muted)))
+            self.tabela.setItem(linha,1,item_estado)
 
-            situacoes = []
+            qtd_disciplinas, qtd_topicos = contar_conteudos_concurso(concurso_id)
+            for coluna, valor in ((2,qtd_disciplinas),(3,qtd_topicos)):
+                item = QTableWidgetItem(str(valor))
+                item.setTextAlignment(Qt.AlignCenter)
+                self.tabela.setItem(linha,coluna,item)
+            if em_uso:
+                self._nome_ativo.setText(nome)
+                self._nome_ativo.setToolTip(nome)
+                materias = 'matéria' if qtd_disciplinas == 1 else 'matérias'
+                topicos = 'tópico' if qtd_topicos == 1 else 'tópicos'
+                self._conteudo_ativo.setText(f'{qtd_disciplinas} {materias}  ·  {qtd_topicos} {topicos}')
+            if concurso_id == anterior:
+                restaurar = linha
+            self.tabela.setRowHeight(linha,43)
 
-            if concurso_id == ativo_id:
-                situacoes.append(
-                    "ATIVO"
-                )
+        if restaurar >= 0:
+            self.tabela.selectRow(restaurar)
+        self.tabela.blockSignals(False)
+        self._atualizar_acoes_perfil()
 
-            if e_padrao:
-                situacoes.append(
-                    "PADRÃO"
-                )
-
-            situacao = (
-                " • ".join(
-                    situacoes
-                )
-                if situacoes
-                else "—"
-            )
-
-            item_nome = QTableWidgetItem(
-                nome
-            )
-            item_nome.setData(
-                Qt.UserRole,
-                concurso_id
-            )
-            item_nome.setData(
-                Qt.UserRole + 1,
-                e_padrao
-            )
-
-            self.tabela.setItem(
-                linha,
-                0,
-                item_nome
-            )
-
-            self.tabela.setItem(
-                linha,
-                1,
-                QTableWidgetItem(
-                    situacao
-                )
-            )
-
-            qtd_disciplinas, qtd_topicos = (
-                contar_conteudos_concurso(
-                    concurso_id
-                )
-            )
-
-            self.tabela.setItem(
-                linha,
-                2,
-                QTableWidgetItem(
-                    (
-                        f"{qtd_disciplinas} matéria(s) • "
-                        f"{qtd_topicos} tópico(s)"
-                    )
-                )
-            )
+    def _atualizar_acoes_perfil(self):
+        concurso_id, nome, e_padrao = self.selecionado()
+        habilitado = concurso_id is not None
+        em_uso = habilitado and concurso_id == self._ativo_id
+        self._nome_selecionado.setText(self._nome_selecionado.fontMetrics().elidedText(nome, Qt.ElideRight, 210) if habilitado else 'Selecione um perfil na lista.')
+        self._nome_selecionado.setToolTip(nome if habilitado else '')
+        for chave, botao in self._botoes_perfil.items():
+            permitido = habilitado and not (e_padrao and chave in ('renomear','excluir')) and not (em_uso and chave == 'usar')
+            botao.setEnabled(permitido)
+        self._botoes_perfil['usar'].setText('Perfil em uso' if em_uso else 'Usar este perfil')
 
     def selecionado(self):
         linha = self.tabela.currentRow()
 
-        if linha < 0:
+        if linha < 0 or not self.tabela.selectedItems():
             return (
                 None,
                 None,
@@ -75614,218 +77769,165 @@ class JanelaBackups(QDialog):
 
 
 class JanelaMatrizEspacamento(QDialog):
-    def __init__(
-        self,
-        parent=None
-    ):
-        super().__init__(
-            parent
-        )
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Matriz de espaçamento")
+        self.resize(940, 645)
+        self.setMinimumSize(760, 520)
+        self._cyan, self._mint, self._gold, self._coral = _vighnareview_style(self)
+        self.setObjectName('vighnaMatrixDialog')
+        claro = self._cyan == '#137b95'
+        escuro = self._cyan == '#8fcde0'
+        campo = '#eef3f7' if claro else '#192028' if escuro else '#0e1d2a'
+        borda = '#c7d5df' if claro else '#3b4651' if escuro else '#294858'
+        fg = '#183040' if claro else '#edf2f5' if escuro else '#e8f0f5'
+        muted = '#526b7b' if claro else '#aebbc5' if escuro else '#a4b9c8'
+        dim = '#9cacb9' if claro else '#526774'
+        selecao = '#cee8ef' if claro else '#2c434d' if escuro else '#214454'
+        realce_texto = '#b1dbe7' if claro else '#395c6b' if escuro else '#2d6172'
+        self.setStyleSheet(self.styleSheet().replace('vighnaReviewDialog','vighnaMatrixDialog') + f"""
+            QDialog#vighnaMatrixDialog QLabel[matrixRole="moderada"] {{ color:{self._gold}; font-size:11pt; font-weight:600; }}
+            QDialog#vighnaMatrixDialog QLabel[matrixRole="forte"] {{ color:{self._coral}; font-size:11pt; font-weight:600; }}
+            QDialog#vighnaMatrixDialog QLabel[matrixRole="notice"] {{ color:{self._gold}; font-size:9pt; }}
+            QDialog#vighnaMatrixDialog QTableWidget {{ border-radius:7px; outline:0; selection-background-color:{selecao}; selection-color:{fg}; }}
+            QDialog#vighnaMatrixDialog QTableWidget::item {{ padding:3px 6px; border-bottom:1px solid {borda}; }}
+            QDialog#vighnaMatrixDialog QTableWidget::item:selected,
+            QDialog#vighnaMatrixDialog QTableWidget::item:selected:hover {{
+                background:{selecao}; color:{fg}; border:0; border-bottom:1px solid {borda};
+            }}
+            QDialog#vighnaMatrixDialog QHeaderView::section {{ padding:6px 7px; font-weight:600; }}
+            QDialog#vighnaMatrixDialog QHeaderView::section:vertical {{ color:{self._cyan}; border-right:1px solid {borda}; }}
+            QDialog#vighnaMatrixDialog QTableCornerButton::section {{ background:{campo}; border:0; border-bottom:1px solid {borda}; }}
+            QDialog#vighnaMatrixDialog QSpinBox {{ padding:4px 25px 4px 8px; min-height:23px; }}
+            QDialog#vighnaMatrixDialog QSpinBox::up-button {{
+                subcontrol-origin:border; subcontrol-position:top right; width:21px; height:15px;
+                background:{campo}; border-left:1px solid {borda}; border-top-right-radius:5px;
+            }}
+            QDialog#vighnaMatrixDialog QSpinBox::down-button {{
+                subcontrol-origin:border; subcontrol-position:bottom right; width:21px; height:15px;
+                background:{campo}; border-left:1px solid {borda}; border-bottom-right-radius:5px;
+            }}
+            QDialog#vighnaMatrixDialog QSpinBox::up-button:hover,
+            QDialog#vighnaMatrixDialog QSpinBox::down-button:hover {{ background:{borda}; }}
+            QDialog#vighnaMatrixDialog QSpinBox::up-arrow,
+            QDialog#vighnaMatrixDialog QSpinBox::down-arrow {{ image:none; width:0px; height:0px; }}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18,12,18,12)
+        layout.setSpacing(6)
+        layout.addWidget(_vighnareview_label('CENTRAL DE CONTROLE  /  REVISÕES','eyebrow'))
+        layout.addWidget(_vighnareview_label('Matriz de espaçamento das revisões','title'))
+        layout.addWidget(_vighnareview_label('Intervalos em dias por acerto e número da revisão. A sugestão é interpolada dentro da faixa.'))
 
-        self.setWindowTitle(
-            "Matriz de espaçamento"
-        )
-        self.resize(
-            940,
-            650
-        )
+        painel, corpo = _vighnareview_card()
+        corpo.setContentsMargins(11,8,11,8); corpo.setSpacing(6)
+        linha = QHBoxLayout()
+        linha.addWidget(_vighnareview_label('01  ·  Intervalos por faixa de acerto','section'),1)
+        unidade = _vighnareview_label('Dias · mínimo–máximo')
+        unidade.setWordWrap(False)
+        linha.addWidget(unidade)
+        corpo.addLayout(linha)
+        from PySide6.QtWidgets import QStyledItemDelegate
+        # Editor local: ignora o tamanho mínimo dos campos padrão da aplicação.
+        class _MatrixIntervalDelegate(QStyledItemDelegate):
+            def createEditor(self, parent, option, index):
+                editor = QLineEdit(parent)
+                editor.setAlignment(Qt.AlignCenter)
+                editor.setFrame(False)
+                editor.setStyleSheet(
+                    "QLineEdit, QLineEdit:focus { background:" + campo +
+                    "; color:" + fg + "; border:1px solid " + self.cor +
+                    "; border-radius:4px; padding:0px 3px; margin:0px; min-height:0px;"
+                    " selection-background-color:" + realce_texto +
+                    "; selection-color:" + fg + "; }"
+                )
+                editor.setMinimumSize(0, 0)
+                return editor
 
-        layout = QVBoxLayout(
-            self
-        )
-
-        titulo = QLabel(
-            "Matriz de espaçamento das revisões"
-        )
-        titulo.setObjectName(
-            "pageTitle"
-        )
-        layout.addWidget(
-            titulo
-        )
-
-        explicacao = QLabel(
-            "Cada célula representa um intervalo MÍNIMO–MÁXIMO "
-            "em dias. Exemplo: 12–16. A sugestão exata é interpolada "
-            "dentro do intervalo conforme o percentual obtido."
-        )
-        explicacao.setWordWrap(
-            True
-        )
-        layout.addWidget(
-            explicacao
-        )
+            def updateEditorGeometry(self, editor, option, index):
+                rect = option.rect.adjusted(2, 2, -2, -2)
+                editor.setFixedHeight(max(1, rect.height()))
+                editor.setGeometry(rect)
 
         self.tabela = QTableWidget()
-        self.tabela.setRowCount(
-            len(
-                FAIXAS_PERCENTUAIS
-            )
-        )
-        self.tabela.setColumnCount(
-            5
-        )
+        self.tabela.setRowCount(len(FAIXAS_PERCENTUAIS))
+        self.tabela.setColumnCount(5)
+        self.tabela.setHorizontalHeaderLabels(['1ª revisão','2ª revisão','3ª revisão','4ª revisão','5ª ou mais'])
+        self.tabela.setVerticalHeaderLabels(['< 50%','50–59%','60–69%','70–79%','80–89%','90–94%','95–100%'])
+        self.tabela.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tabela.verticalHeader().setMinimumSectionSize(29)
+        self.tabela.verticalHeader().setDefaultSectionSize(31)
+        self.tabela.verticalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tabela.verticalHeader().setFixedWidth(94)
+        self.tabela.verticalHeader().setDefaultAlignment(Qt.AlignCenter)
+        self.tabela.setAlternatingRowColors(True)
+        self.tabela.setShowGrid(False)
+        self.tabela.setWordWrap(False)
+        self.tabela.setCornerButtonEnabled(False)
+        self.tabela.setMinimumHeight(180)
+        self.tabela.setToolTip('')
+        delegate = _MatrixIntervalDelegate(self.tabela)
+        delegate.cor = self._cyan
+        self.tabela.setItemDelegate(delegate)
+        corpo.addWidget(self.tabela,1)
+        corpo.addWidget(_vighnareview_label('Clique duas vezes em uma célula para editar. Exemplo: 12–16.'))
+        layout.addWidget(painel,1)
 
-        self.tabela.setHorizontalHeaderLabels([
-            "1ª revisão",
-            "2ª revisão",
-            "3ª revisão",
-            "4ª revisão",
-            "5ª ou mais"
-        ])
-
-        self.tabela.setVerticalHeaderLabels([
-            "< 50%",
-            "50–59%",
-            "60–69%",
-            "70–79%",
-            "80–89%",
-            "90–94%",
-            "95–100%"
-        ])
-
-        self.tabela.horizontalHeader().setSectionResizeMode(
-            QHeaderView.Stretch
-        )
-
-        self.tabela.verticalHeader().setSectionResizeMode(
-            QHeaderView.ResizeToContents
-        )
-
-        layout.addWidget(
-            self.tabela,
-            1
-        )
-
-        queda_box = QFrame()
-        queda_box.setFrameShape(
-            QFrame.StyledPanel
-        )
-
-        queda_layout = QFormLayout(
-            queda_box
-        )
-
-        self.limite_moderada = QSpinBox()
-        self.limite_moderada.setRange(
-            1,
-            99
-        )
-        self.limite_moderada.setSuffix(
-            " p.p."
-        )
-
-        self.penalizacao_moderada = QSpinBox()
-        self.penalizacao_moderada.setRange(
-            0,
-            90
-        )
-        self.penalizacao_moderada.setSuffix(
-            "%"
-        )
-
-        self.limite_forte = QSpinBox()
-        self.limite_forte.setRange(
-            2,
-            100
-        )
-        self.limite_forte.setSuffix(
-            " p.p."
-        )
-
-        self.penalizacao_forte = QSpinBox()
-        self.penalizacao_forte.setRange(
-            0,
-            90
-        )
-        self.penalizacao_forte.setSuffix(
-            "%"
-        )
-
-        queda_layout.addRow(
-            "Queda moderada a partir de:",
-            self.limite_moderada
-        )
-        queda_layout.addRow(
-            "Redução do intervalo:",
-            self.penalizacao_moderada
-        )
-        queda_layout.addRow(
-            "Queda forte a partir de:",
-            self.limite_forte
-        )
-        queda_layout.addRow(
-            "Redução do intervalo:",
-            self.penalizacao_forte
-        )
-
-        layout.addWidget(
-            QLabel(
-                "Ajustes por queda de desempenho"
-            )
-        )
-        layout.addWidget(
-            queda_box
-        )
-
-        dica = QLabel(
-            "Proteções: o programa não aceita mínimo maior que máximo, "
-            "intervalos regressivos entre revisões, nem uma faixa de "
-            "desempenho superior com intervalo menor que a anterior."
-        )
-        dica.setWordWrap(
-            True
-        )
-        layout.addWidget(
-            dica
-        )
-
+        layout.addWidget(_vighnareview_label('02  ·  Ajustes por queda de desempenho','section'))
+        self.limite_moderada = _ReviewSpinBoxR2(self._gold, dim)
+        self.limite_moderada.setRange(1,99)
+        self.limite_moderada.setSuffix(' p.p.')
+        self.penalizacao_moderada = _ReviewSpinBoxR2(self._gold, dim)
+        self.penalizacao_moderada.setRange(0,90)
+        self.penalizacao_moderada.setSuffix('%')
+        self.limite_forte = _ReviewSpinBoxR2(self._coral, dim)
+        self.limite_forte.setRange(2,100)
+        self.limite_forte.setSuffix(' p.p.')
+        self.penalizacao_forte = _ReviewSpinBoxR2(self._coral, dim)
+        self.penalizacao_forte.setRange(0,90)
+        self.penalizacao_forte.setSuffix('%')
+        linha = QHBoxLayout(); linha.setSpacing(8)
+        for nome, papel, limite, reducao in (
+            ('Queda moderada','moderada',self.limite_moderada,self.penalizacao_moderada),
+            ('Queda forte','forte',self.limite_forte,self.penalizacao_forte),
+        ):
+            cartao, bloco = _vighnareview_card()
+            bloco.setContentsMargins(12,8,12,9); bloco.setSpacing(5)
+            titulo = _vighnareview_label(nome); titulo.setProperty('matrixRole',papel)
+            bloco.addWidget(titulo)
+            campos = QHBoxLayout(); campos.setSpacing(12)
+            for rotulo, campo_spin in (('Queda a partir de',limite),('Redução do intervalo',reducao)):
+                coluna = QVBoxLayout(); coluna.setSpacing(3)
+                label = _vighnareview_label(rotulo)
+                label.setBuddy(campo_spin)
+                campo_spin.setAccessibleName(nome + ': ' + rotulo)
+                coluna.addWidget(label)
+                coluna.addWidget(campo_spin)
+                campos.addLayout(coluna,1)
+            bloco.addLayout(campos)
+            linha.addWidget(cartao,1)
+        layout.addLayout(linha)
+        dica = _vighnareview_label('Proteções: mínimo ≤ máximo; intervalos não regressivos entre revisões e faixas de desempenho.')
+        dica.setProperty('matrixRole','notice')
+        layout.addWidget(dica)
         botoes_linha = QHBoxLayout()
-
-        restaurar = QPushButton(
-            "Restaurar padrões"
-        )
-        restaurar.clicked.connect(
-            self.restaurar_padroes
-        )
-
-        botoes_linha.addWidget(
-            restaurar
-        )
+        restaurar = QPushButton('Restaurar padrões')
+        restaurar.setAutoDefault(False)
+        restaurar.clicked.connect(self.restaurar_padroes)
+        botoes_linha.addWidget(restaurar)
         botoes_linha.addStretch()
-
-        botoes = QDialogButtonBox(
-            QDialogButtonBox.Save |
-            QDialogButtonBox.Cancel
-        )
-
-        botoes.button(
-            QDialogButtonBox.Save
-        ).setText(
-            "Salvar matriz"
-        )
-
-        botoes.button(
-            QDialogButtonBox.Cancel
-        ).setText(
-            "Cancelar"
-        )
-
-        botoes.accepted.connect(
-            self.salvar
-        )
-        botoes.rejected.connect(
-            self.reject
-        )
-
-        botoes_linha.addWidget(
-            botoes
-        )
-
-        layout.addLayout(
-            botoes_linha
-        )
-
+        botoes = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        salvar = botoes.button(QDialogButtonBox.Save)
+        salvar.setText('Salvar matriz')
+        salvar.setProperty('rvPrimary',True)
+        # Não tornar a gravação a ação padrão ao confirmar uma célula editada.
+        salvar.setAutoDefault(False)
+        botoes.button(QDialogButtonBox.Cancel).setText('Cancelar')
+        botoes.button(QDialogButtonBox.Cancel).setAutoDefault(False)
+        botoes.accepted.connect(self.salvar)
+        botoes.rejected.connect(self.reject)
+        botoes_linha.addWidget(botoes)
+        layout.addLayout(botoes_linha)
         self.carregar()
 
     def preencher_tabela(
@@ -77116,7 +79218,12 @@ class JanelaConfiguracoes(QDialog):
             )
         )
 
-        self.atualizar_status_checkpoint()
+        # P2-B: não auditar arquivos do projeto enquanto a seção está oculta.
+        self._secao_checkpoint_p2b = secao_backup
+        self.status_ultimo_checkpoint.setText(
+            "Proteção: será verificada ao abrir esta categoria."
+        )
+        self.status_ultimo_checkpoint.setToolTip("")
 
         # ====================================================
         # CENTRAL DE ATUALIZAÇÕES E SEGURANÇA (AUTORIZAÇÃO OBRIGATÓRIA)
@@ -77618,11 +79725,41 @@ class JanelaConfiguracoes(QDialog):
         pagina = self._paginas_config_v2.get(secao)
         if pagina is None:
             return
+        mudou_pagina = self._pilha_paginas_config_v2.currentWidget() is not pagina
         self._pilha_paginas_config_v2.setCurrentWidget(pagina)
         self._scroll_config = pagina
         self._atualizar_estado_navegacao_config_v2()
         if reiniciar_rolagem:
             pagina.verticalScrollBar().setValue(0)
+        # A busca e a navegação lateral passam por este mesmo método.
+        if mudou_pagina and secao is getattr(self, "_secao_checkpoint_p2b", None):
+            self._auditar_checkpoint_sob_demanda_p2b()
+
+    def _auditar_checkpoint_sob_demanda_p2b(self):
+        import time
+        inicio = time.perf_counter_ns()
+        self.atualizar_status_checkpoint()
+        duracao = round((time.perf_counter_ns() - inicio) / 1000000, 3)
+        # Medição independente: não confundir auditoria com abertura do modal.
+        try:
+            import json
+            from datetime import datetime, timezone
+            from versao import VIGHNA_BUILD
+            dono = self.parent()
+            if dono is None or not hasattr(dono, "_p1_nav_path"):
+                return
+            raiz = dono._p1_nav_path()
+            if not (raiz / "ATIVO.flag").is_file():
+                return
+            linha = {"schema": 1, "utc": datetime.now(timezone.utc).isoformat(),
+                     "build": VIGHNA_BUILD[-120:], "destino": "configuracoes_backups",
+                     "tipo": "subsecao", "etapas_ms": {"auditar_checkpoint": [duracao]},
+                     "primeiro_paint_event_ms": None, "motivo": "auditoria_sob_demanda",
+                     "duracao_ms": duracao}
+            with (raiz / "navegacao.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+        except (OSError, RuntimeError, ImportError, ValueError, AttributeError):
+            pass  # O diagnóstico jamais deve bloquear a categoria.
 
     def _atualizar_estado_navegacao_config_v2(self):
         """Sincroniza destaque, posição e contagem com a página ativa."""
@@ -98078,17 +100215,33 @@ class SistemaEstudos(QMainWindow):
         lateral = QFrame()
         lateral.setObjectName("dashboardSidebar")
         lateral.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        # Sidebar M1: local styling, only in the Futurista shell.
+        lateral.setStyleSheet(self._sidebar_m1_qss())
+        self._sidebar_m1_icon_cache = {}
         coluna = QVBoxLayout(lateral)
         coluna.setContentsMargins(9, 13, 9, 13)
         coluna.setSpacing(5)
 
         topo = QHBoxLayout()
-        self.dashboard_sidebar_marca = QLabel("VighnaStudy")
+        topo.setSpacing(4)
+        self._sidebar_m1_topo = topo
+        self._sidebar_m1_logo = QLabel()
+        self._sidebar_m1_logo.setObjectName("dashboardSidebarEmblem")
+        self._sidebar_m1_logo.setFixedSize(23, 28)
+        self._sidebar_m1_logo.setAlignment(Qt.AlignCenter)
+        simbolo = carregar_logo_vighnastudy_bateria_b20()
+        if not simbolo.isNull():
+            self._sidebar_m1_logo.setPixmap(simbolo.scaled(23, 28, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        topo.addWidget(self._sidebar_m1_logo, 0, Qt.AlignVCenter)
+        self.dashboard_sidebar_marca = QLabel('Vighna<span style="color:#42cce9">Study</span>')
         self.dashboard_sidebar_marca.setObjectName("dashboardSidebarBrand")
+        self.dashboard_sidebar_marca.setAccessibleName("VighnaStudy")
         topo.addWidget(self.dashboard_sidebar_marca, 1)
         self.dashboard_sidebar_toggle = QPushButton("☰")
         self.dashboard_sidebar_toggle.setObjectName("dashboardSidebarToggle")
         self.dashboard_sidebar_toggle.setFixedSize(34, 34)
+        self.dashboard_sidebar_toggle.setCursor(Qt.PointingHandCursor)
+        self.dashboard_sidebar_toggle.setAccessibleName("Alternar navegação lateral")
         self.dashboard_sidebar_toggle.setToolTip("Recolher ou expandir a navegacao lateral")
         self.dashboard_sidebar_toggle.clicked.connect(self._alternar_sidebar_dashboard)
         topo.addWidget(self.dashboard_sidebar_toggle, 0, Qt.AlignRight)
@@ -98155,11 +100308,6 @@ class SistemaEstudos(QMainWindow):
             rotulo_grupo.setObjectName("dashboardSidebarGroupLabel")
             rotulo_grupo.setFixedHeight(19)
             rotulo_grupo.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-            rotulo_grupo.setStyleSheet(
-                "background: transparent; border: none; padding-left: 4px; "
-                "font-size: 8pt; font-weight: 600; "
-                f"color: {qss_color('futurista', 'dashboard.subtitle_text')};"
-            )
             nav_layout.addWidget(rotulo_grupo)
             self._sidebar_grupos_rotulos.append(rotulo_grupo)
             for chave, rotulo, icone, fallback, acao in itens:
@@ -98169,7 +100317,7 @@ class SistemaEstudos(QMainWindow):
                 botao.setFixedHeight(43)
                 botao.setCursor(Qt.PointingHandCursor)
                 botao.setToolTip(rotulo)
-                botao.clicked.connect(lambda _checked=False, fn=acao: fn())
+                botao.clicked.connect(lambda _checked=False, fn=acao, rota=chave: self._p1_nav(rota, fn))
                 nav_layout.addWidget(botao)
                 self._sidebar_botoes[chave] = botao
                 self._sidebar_rotulos[chave] = rotulo
@@ -98182,6 +100330,16 @@ class SistemaEstudos(QMainWindow):
         )
         coluna.addWidget(nav_scroll, 1)
 
+        # Sidebar M1: footer stays anchored; only the heading hides in compact mode.
+        rodape_divisor = QFrame()
+        rodape_divisor.setObjectName("dashboardSidebarDivider")
+        rodape_divisor.setFixedHeight(1)
+        coluna.addWidget(rodape_divisor)
+        rodape_rotulo = QLabel("PESSOAL")
+        rodape_rotulo.setObjectName("dashboardSidebarGroupLabel")
+        rodape_rotulo.setFixedHeight(19)
+        coluna.addWidget(rodape_rotulo)
+        self._sidebar_grupos_rotulos.append(rodape_rotulo)
         # PERFIL CANDIDATO P01: acesso global, independente do perfil de edital.
         # Fica no rodape para continuar acessivel com a navegacao recolhida.
         botao_perfil_candidato = QPushButton("Perfil do Candidato")
@@ -98191,7 +100349,7 @@ class SistemaEstudos(QMainWindow):
         botao_perfil_candidato.setCursor(Qt.PointingHandCursor)
         botao_perfil_candidato.setToolTip("Abrir Perfil do Candidato")
         botao_perfil_candidato.setAccessibleName("Abrir Perfil do Candidato")
-        botao_perfil_candidato.clicked.connect(self.abrir_perfil_candidato)
+        botao_perfil_candidato.clicked.connect(lambda _checked=False: self._p1_nav("perfil_candidato", self.abrir_perfil_candidato))
         coluna.addWidget(botao_perfil_candidato)
         self._sidebar_botoes["perfil_candidato"] = botao_perfil_candidato
         self._sidebar_rotulos["perfil_candidato"] = "Perfil do Candidato"
@@ -98207,7 +100365,7 @@ class SistemaEstudos(QMainWindow):
         botao_pesquisa.setCursor(Qt.PointingHandCursor)
         botao_pesquisa.setToolTip("Pesquisar (Ctrl+K)")
         botao_pesquisa.setAccessibleName("Abrir busca global (Ctrl+K)")
-        botao_pesquisa.clicked.connect(self.abrir_busca_global)
+        botao_pesquisa.clicked.connect(lambda _checked=False: self._p1_nav("pesquisa", self.abrir_busca_global))
         coluna.addWidget(botao_pesquisa)
         self._sidebar_botoes["pesquisa"] = botao_pesquisa
         self._sidebar_rotulos["pesquisa"] = "Pesquisar"
@@ -98219,16 +100377,228 @@ class SistemaEstudos(QMainWindow):
         botao_config.setFixedHeight(43)
         botao_config.setCursor(Qt.PointingHandCursor)
         botao_config.setToolTip("Configurações")
-        botao_config.clicked.connect(self.abrir_configuracoes)
+        botao_config.clicked.connect(lambda _checked=False: self._p1_nav("configuracoes", self.abrir_configuracoes))
         coluna.addWidget(botao_config)
         self._sidebar_botoes["configuracoes"] = botao_config
         self._sidebar_rotulos["configuracoes"] = "Configurações"
         self._sidebar_icones["configuracoes"] = ("fa6s.gear", "⚙")
+        for chave, botao in self._sidebar_botoes.items():
+            botao.setProperty("navCompact", True)
+            if not botao.accessibleName():
+                botao.setAccessibleName(self._sidebar_rotulos[chave])
         # A navegação Futurista inicia recolhida a cada abertura. O botão
         # continua permitindo alternar entre os estados durante a sessão.
         self._sidebar_expandida_manual = False
         self._sidebar_expandida_efetiva = None
         return lateral
+
+    # VighnaPerformance P1: diagnostico voluntario, sem alterar os destinos.
+    def _p1_nav_path(self):
+        import os
+        from pathlib import Path
+        raiz = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+        return raiz / "VighnaStudy" / "diagnosticos" / "navegacao_p2b"
+
+    def _p1_nav(self, destino, fn):
+        import time
+        try:
+            ativo = (self._p1_nav_path() / "ATIVO.flag").is_file()
+        except OSError:
+            ativo = False
+        if not ativo or getattr(self, "_p1_nav_sample", None) is not None:
+            return fn()
+        pendente = getattr(self, "_p1_nav_pending", None)
+        if pendente is not None and not pendente["done"]:
+            self._p1_finish(pendente, "nova_navegacao")
+        from datetime import datetime, timezone
+        from PySide6.QtCore import QObject
+        app = QApplication.instance()
+        if app is None:
+            return fn()
+        s = {"t0": time.perf_counter_ns(), "destino": destino, "etapas": {},
+             "utc": datetime.now(timezone.utc).isoformat(), "tipo": "pilha",
+             "alvo": None, "paint": None, "done": False, "retorno": None,
+             "evento": None, "mesma_pagina": False, "erro": False}
+        def ms():
+            return round((time.perf_counter_ns() - s["t0"]) / 1000000, 3)
+        owner = self
+        class FiltroP1(QObject):
+            def eventFilter(self, obj, evento):
+                if not s["done"] and s["paint"] is None and s["alvo"] is not None and evento.type() == QEvent.Paint:
+                    try:
+                        alvo = s["alvo"]
+                        if isinstance(obj, QWidget) and (obj is alvo or alvo.isAncestorOf(obj)) and alvo.isVisible():
+                            s["paint"] = ms()
+                            # A janela modal pode ficar aberta por minutos. Medir sua
+                            # abertura, nao o tempo de utilizacao pelo candidato.
+                            if s["tipo"] == "modal":
+                                QTimer.singleShot(0, lambda: owner._p1_finish(s, "paint_modal"))
+                            elif s["evento"] is not None:
+                                QTimer.singleShot(0, lambda: owner._p1_finish(s, "paint_pilha"))
+                    except (RuntimeError, AttributeError):
+                        pass
+                return False
+        try:
+            s["app"] = app
+            s["filtro"] = FiltroP1(app)
+            app.installEventFilter(s["filtro"])
+            self._p1_nav_sample = s
+            self._p1_nav_pending = s
+        except (RuntimeError, AttributeError):
+            return fn()
+        try:
+            return fn()
+        except BaseException:
+            s["erro"] = True
+            raise
+        finally:
+            s["retorno"] = ms()
+            if getattr(self, "_p1_nav_sample", None) is s:
+                self._p1_nav_sample = None
+            if not s["done"]:
+                if s["tipo"] == "modal":
+                    self._p1_finish(s, "modal_sem_paint" if s["paint"] is None else "paint_modal")
+                else:
+                    def depois_retorno():
+                        if s["done"]:
+                            return
+                        s["evento"] = ms()
+                        if s["paint"] is not None or s["mesma_pagina"] or s["erro"] or s["alvo"] is None:
+                            self._p1_finish(s, "retorno_pilha")
+                    QTimer.singleShot(0, depois_retorno)
+                    QTimer.singleShot(1500, lambda: self._p1_finish(s, "limite_paint"))
+
+    def _p1_step(self, nome, fn, *args, **kwargs):
+        import time
+        s = getattr(self, "_p1_nav_sample", None)
+        if s is None or s["done"]:
+            return fn(*args, **kwargs)
+        t = time.perf_counter_ns()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            duracao = round((time.perf_counter_ns() - t) / 1000000, 3)
+            s["etapas"].setdefault(nome, []).append(duracao)
+
+    def _p1_stack(self, pagina):
+        s = getattr(self, "_p1_nav_sample", None)
+        if s is not None and not s["done"]:
+            s["alvo"] = pagina
+            s["mesma_pagina"] = self.telas.currentWidget() is pagina
+        return self._p1_step("troca_pilha_e_sinais", self.telas.setCurrentWidget, pagina)
+
+    def _p1_modal(self, janela):
+        import time
+        s = getattr(self, "_p1_nav_sample", None)
+        if s is not None and not s["done"]:
+            s["tipo"] = "modal"
+            s["alvo"] = janela
+            s["pronta_modal_ms"] = round((time.perf_counter_ns() - s["t0"]) / 1000000, 3)
+        return janela
+
+    def _p1_finish(self, s, motivo):
+        if s["done"]:
+            return
+        s["done"] = True
+        if getattr(self, "_p1_nav_pending", None) is s:
+            self._p1_nav_pending = None
+        try:
+            s["app"].removeEventFilter(s["filtro"])
+            s["filtro"].deleteLater()
+        except (RuntimeError, AttributeError):
+            pass
+        try:
+            import json
+            from versao import VIGHNA_BUILD
+            raiz = self._p1_nav_path()
+            raiz.mkdir(parents=True, exist_ok=True)
+            # Somente rotas fixas e duracoes; nenhum dado academico ou perfil.
+            linha = {"schema": 1, "utc": s["utc"], "build": VIGHNA_BUILD[-120:],
+                     "destino": s["destino"], "tipo": s["tipo"], "etapas_ms": s["etapas"],
+                     "primeiro_paint_event_ms": s["paint"], "motivo": motivo,
+                     "erro": s["erro"], "mesma_pagina": s["mesma_pagina"]}
+            if s["tipo"] == "pilha":
+                linha.update(retorno_rota_ms=s["retorno"], proximo_turno_eventos_ms=s["evento"])
+            else:
+                linha["janela_construida_ms"] = s.get("pronta_modal_ms")
+            with (raiz / "navegacao.jsonl").open("a", encoding="utf-8") as f:
+                f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+        except (OSError, RuntimeError, ImportError, ValueError):
+            pass  # Falha no diagnostico nunca deve interromper a navegacao.
+        finally:
+            s["alvo"] = None
+            s["filtro"] = None
+            s["app"] = None
+
+    @staticmethod
+    def _sidebar_m1_qss():
+        return """
+        QFrame#dashboardSidebar {
+            background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(10,27,42,248),stop:1 rgba(6,15,25,246));
+            border: 1px solid #234658; border-radius: 12px;
+        }
+        QLabel#dashboardSidebarBrand { background: transparent; border: none; color: #e7f4ff; font-size: 13px; font-weight: 700; padding: 0; }
+        QLabel#dashboardSidebarEmblem { background: transparent; border: none; padding: 0; }
+        QLabel#dashboardSidebarProfile { background: #102735; color: #b7d6e6; border: 1px solid #29495a; border-radius: 6px; padding: 5px 7px; font-size: 11px; }
+        QFrame#dashboardSidebarDivider { background: #254252; border: none; }
+        QLabel#dashboardSidebarGroupLabel { background: transparent; border: none; color: #91afc3; font-size: 10px; font-weight: 600; padding-left: 4px; }
+        QPushButton#dashboardSidebarToggle { background: #102737; border: 1px solid #2e5366; border-radius: 8px; color: #a5d5e7; padding: 0; }
+        QPushButton#dashboardSidebarToggle:hover { background: #194255; border-color: #54bfd5; }
+        QPushButton#dashboardSidebarToggle:pressed { background: #0d2634; }
+        QPushButton#dashboardSidebarToggle:disabled { color: #526b78; background: #10202e; border-color: #263b47; }
+        QPushButton#dashboardSidebarToggle:focus { border-color: #8ae7f6; }
+        QPushButton#dashboardSidebarNavButton { background: transparent; border: 1px solid transparent; border-left: 3px solid transparent; border-right: 3px solid transparent; border-radius: 7px; color: #cbdce9; text-align: left; padding: 0 3px 0 7px; font-size: 12px; font-weight: 500; }
+        QPushButton#dashboardSidebarNavButton[navCompact="true"] { text-align: center; padding: 0; }
+        QPushButton#dashboardSidebarNavButton:hover { background: #163244; color: #f0faff; }
+        QPushButton#dashboardSidebarNavButton:pressed { background: #0e2838; }
+        QPushButton#dashboardSidebarNavButton[navSelected="true"] { background: #12394b; border-left-color: #41d3ec; color: #e0faff; font-weight: 600; }
+        QPushButton#dashboardSidebarNavButton[navSelected="true"]:hover { background: #17475a; }
+        QPushButton#dashboardSidebarNavButton:focus { border-top-color: #648c9e; border-bottom-color: #648c9e; }
+        QToolTip { background-color: #142b3c; color: #e1f1fa; border: 1px solid #406578; padding: 5px; }
+        """
+
+    def _sidebar_m1_icon(self, chave, selecionado=False):
+        # M2: PNGs incorporados, independentes de QtSvg e de arquivos externos.
+        cache_key = (chave, bool(selecionado))
+        cache = self._sidebar_m1_icon_cache
+        if cache_key in cache:
+            return cache[cache_key]
+        desenhos = {
+            ('inicio', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAD4ElEQVRoge2aT2gcVRzHv7/ZNaEWTIigB6vYxrIbBD1Vku1E20MvggS1CrK7aT3ZgxYvFTGXXgpSL5KTilKanVVRRIO0IBRqyWYSqghCJbOsoSD0oGCt0KCh2ff14LRNzZvs7My8sU3mc1nmvd/7zfe77+37xwIZGRkZdxCS9gvrDW8vBW8CgBBvl+3i2TTfn5phkvKx23yDwDEAuRvFwPHFUuGtoyIqDR2pGD5x9mJ/vnd5SohndPUUfL2y3Dv+8t7tV0xrMW64NtN8HBa/EGCwQ+gvgOyv7C58Z1KPZTK501g4IBbnQpgFgIcAnnMaCwdMajLSw5OnW70D/e13QRwKCDnvfz4RoOq9y1dyrx9+eudy0toS72FnvrVtoE99u47ZWo9s3XP5z9yTACa1EcShgb62O3XO2560vkR7uDazsEcs61OA92uq/xbi1bJd/Gh1Yb3hlSn4AMDdmja/i7BcLg19k5TGRAwHLDmrWXdC6jCxJbp0xTbszLfugVInQD6nj+ApUdeq5dHH/kgjTydiGU66Z+KOlDBENuzMehUA78PAb6/TXEDKa1W78GGU3F0bnjzd6h3oax8HcDgg5Ae1gv3jTxUvRhF0HWe+tQ1t9TnA4YCQWo9sfeXF0oN/dZO3K8OmRARh4ssNbTjKkpMUSS5dHTceJMWZ9SbEkjM6swQWqWTYlFkAKNvFOpWUCCxqqu8l5ZQz602Q7NiB6wbcTqecpPQEGg5xylkolwqPigi71B0LklJ3mz8BGNLWA4tQ8nx1tPCjrl47pGuN5miIU85y2mYBwH9n4KFCgEGxOFdrNEd19VrDIpwAsCUZif8LW3wPa+jmtLSSkBgThNamNUzKMQBX/33AEsiDAC4kocwQF0AeBLHkP1/1PaxBa7hqF2YU8oNiWfuU5HdU7KGTxqQmRMUeOqkkv0Msa59CfrBqF2Z0cfmgBOO7H/kNwBljCg0QRrPRO63bkczwRifwN5wEJMWZ80YsyANh4hV4qTJSnDO5oTFm2N8CfimQsbDqBYK625wm+awp08aG9CeuNwxgLELTMb+tEYwZboulOzcbb9uJbNIyiuAdAW65cSSwC8SRtCSkapgQt1IqfLW6rOY2rwnSO2VuuiGdGd7oZIY3Opnhjc6mMxxn49Ffd70XgioJ7oqaWMBS3fXuCsxN9EfNHcfwwyQ+i9E+GOKIqb3XphvS3Rj+Ne7LclRrcujKIhA6R2jDt1zOR2P6pVJx/r+Fftl0jLyBl+46uvoHwNTsz/flsDICQU/oRortNnOXqvbO80HXNt3efd3MLUttyX3v30dnZGRkZGTcafwDgHS7g5otH7oAAAAASUVORK5CYII=',
+            ('inicio', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAD5ElEQVRoge2ZTWxUVRiG3/eWdgrzkyEmumBmClQXhgUrSCHB4MIlISquUGEnC2tcYDsDLLoAZ4omGt2o0RAkJEZjtDEsTEjUkFCDxsQE46I2ONN2oQmBdG6h007v52KGWOm5vT9zzhXa+6ya853znfftOff8DRATExPzEMGoOzwxXX/acVAEAMtC5c1c+rso+4/OsAiLtfoQyDMAuu6Vgjzbm0ueGCGdKGREYnjkxq3sfFf3p4AccJHxTe/S4ssj2zbfNq3FuOHhaXun5ciXAvR7VK0B1qFKIfmTST2WyeSlqn2Ejoz7MAsABcD5oVS1j5jUZGSEByckkUzY7wI4pu6U1wBAILtdUnww10i9/v4TbOjWpn2Eh6bv5JIJ+3u4mAXlwjyT++1G8ikQ77mkObYpYV899eftbbr1aR3h4lR9PwSfAXhMEZ4n5dVyPvPJf9vYhyHyEYBNijY3BTw8Wkh9q0ujHsPqLWc5qy5IHgub1q2rY8MjEzczdxM95wg8p+6Bl+A0X6r0ZW9FkceLjgxrH5kOZ4ofQhsenrJfpMiHMPDtea0FoAxW8pmPw+QObHhwQhLJXvssBK+p4gL80u0sHTq9NXsjjKB7DE3fyVnO0hcABpQVKBcaSL/yTp53g+QNZNiUCDdM/HN9Gw6z5ehC59blffBoLSQnIbgMhVkCk2JxwJRZAKjkUxfF4l4Ck4rwI4RcamkUzwFctcKDdMvRpcfVsI9bzu+VfGoHSAmkulNEWJyyfwPwpCpMYNKx+PxoLvWrKq6c0qXa7D6vW44IGpGbBQBSROB6qRCgn46Ml2qz+1Rxl2+YJwFs1CLw/2Fj28MKgtyWmprEmMC3NhfDcgaA3fqbcxQeFcF1DcKMIILrFB4FONcustseVqA0XC5krjQX0A/hM80F2V7uS503JVYX5b7U+eaCbG9pRn+5kLmiqrfBLcHbj6f/BnDZmEID+NFs9E3rQSQ2vNZx/Ya1IMLhan0PyS3+qsvMaF963OSBxpzh1hHwK1g86LcJSRSn7LGKyLOmTBub0qWZ+gAA32aXcbDd1gjmvmFHeW8239aDeNEyivAtQO57ceQuUN6ISkKkhknnarmQ+Xp5Wak2uygR/ky97qZ0bHitExte68SG1zrrznDogwfJbLFaf8EtLsJdCHnhEbH2Fqv17lU6zwLhcndw0pKtID5fJR4+tedRM3zudTelfRu2iL809LYyh6osaNoA2gKM8PLH+VCMlbekf7y/sF021kFe10d3FYGuKcf/qD/a1SN7KOzx3YGFJcCZKecy11yfbQK+ff2b25pbbDg/t9+jY2JiYmJiHjb+AaWXsvHpoSPCAAAAAElFTkSuQmCC',
+            ('recursos', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAGQklEQVRoge1aXWwc5RU9Z8axgSSUQkPTgEIigr0bF0KliDTejaKVkUB5AVQppFkbhCA/7QNIVJVA0EqN2ijqj0SrStRR+uLsmmCQEEg8BJUagr0OKZUIyNl1nPATFBEgUGhiYNe73+lDQ7sz8413vN2HYs1523vv3HPP7Defvp8LxIgRI8bXCGwU8MR4cUXVcCeJdQAWR8oqVACcFJwD/anO56MWI4m58dIWineAWg6wLSLfWYiFmfbq3ntu6j4zW2io4Avk2yn+BlGF2osZKgM7700nzs0Wlh87do3g/BlAb/NU+Mih+rM9yYNhMaGC9xeKOyj+qVlyL4tevap8Jp3JZKo29+DBowu5qOMogWtbwGYk3NGfTjxnczo24xPjxRUUf9sC8n9DXHd6wdKfhrndxRftaZFYAHAIDAwXJi63Oa3fSNVwJ4FFHqMwDWIShBpSCksALPfYyAcl7SHpeT53eOpS1Wrbg0l4AtRnEbgI4LsA2v/7KJaWjbMVwB/94VbBBNb6kk5Tzg3ZdOdbDQsAMDIy0na6/TtPA7itzvytoVeLqwBMeVJXzRqyrlgAAh7vT3X9OAoXAAyNFdcb8BDq9BBcD4tg65AW5B0OxInshmhiASCTyVQpDfrtpuokAwVQwaFHvhCVCwC2ppLjEo55cyBhi7UKJuifzBoPYx+M45ggGwN8hgGupkDCz2fVZjXOZ8SC5ztiwfMdseD5jlgwAAjwr2GvHHjttQVzSUxjvmHJ/GXAVDOfBp4Vls2FSxJBePmosi3WvpYmjkDYWGdatrCy+EC+UDoQsYKFAnf5zS74jt9WIf/eAdQAuHUJfpkfKwnE2Sh0+bHJXhArvSXgbVusdVmXK0z2QvpLFLI5oNiXSqy28o2VDgHY0FI2cUtfuutJv9k6pPt6ul4UkG8hvXGoH4U7nR0AgsO9ebyYTXUO2xyhk1YHa/cDOtQCciPpZ1t7ki+HBdy1vrMIYBuAL1rAN+VW2+7x77u/QqjgzT3dn1xVOdMLaheAWc+jQkEdc8SN/enk7kahfalEDtQ6AEeaoRJQJvD76Y7zN/5w46r3QkuKkmy48N7FFXNuDcFlcOg2fMBwuipz4u4NyeNzqPk/GHy5tJIL0OVEODw0knHlfNA2U319c6b7fDN8MWLE+Pog0qSVOzx1qapmDWiudBg8l/JDhufb6BzfkrruZDNF5Q5NrZarlQ7NJY1ijWRAvP95+/TrO9au/bxR/KyCBw8eXeguvmiPpO2A9yg1Iv7muLhv6/cTb0QJHioUNxpxAEBXE1znKDy2bOb9XWE3HMAsggdHJ5aT7l9bcCPwBYDtfalEbrag/FjpUQG/wP++g3ulnbXbN/d0f2Jz2ndLEh26e1t0/XGxgH25QvH6sICh0cl0i8QCwIay3D+EOa0EufHSFgC3tIAcAECgAwreAnwFQ+0Lq6VJvmx+tJSx+UKuWni73ybgcYcYiUIogytA7AbwzbqsqeGRiUX+1dDg+PEkjPF/s6cg/ZwOG05CF4q7U8APPCbiViBYb8iFs66p/7wFnOxPJSLf9QBArjDpQqr/V91ym7MWwEv1cU5NK/wzCcFHs+nE/qhcwxMTz1Y+dd8G6g4OiJtssfZhJHZ4C5j75kHA6YDRdS4LxDno8NsM58a3ubu7AuBDXwEBLiA+05r/iAXPd8SC5ztiwfMdYYI9/RJSa16MIwWPTo0CvSCOMc3wedZrgoULoYI56flFJIfGiuujMksijW4NZBU/9tuMVArSs39kZCRanyWAA2NT1wK4zpMCtG4Prfvh/YXSAxQe85krgiZIBrtzfJBwmX9rKaBcEZb4ey4lMV+YPAvA3750CsRHjbguNKYlAHhORwjuzqa6HvGHW9+icZVzZ/gQiKV15naC34vSwGR7iwQGbA2mJLV/tPg7kr/yuZZDvm6+6DgH1PbaHNYhffe65MckdgKB3qdmMTXdcf7hMOfVM2d+jSZvHOzgT7Kp1e/aPKGTQzaVeJbUJvh3IXPHC261rXe2A7ZMJlMtCze34ALvnxK3ZXs694UFNDy1HDr85rdVW7BNQgoOlkSiFWcE8w7EZ/pSXU+FXWzZkB+d3ASYO0WuAoNbRyuM/kE6R2qqDtyV7j4VlStGjBgx/u/xL4PRKojkx5IUAAAAAElFTkSuQmCC',
+            ('recursos', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAGJUlEQVRoge1aXWxTZRh+ntOOrazdhrpJJu02wfDjD5oQCQFCzEwk3gjxAqLhwkR+9EKDgtsATSWyrkwDGhMcwRtFgz+JwcQLifiDiUbUBE0AYcBYizr5Z+1cN9rv9YLNtOd8pz0rvZB5nrs+73u+532br1/P+70v4MKFCxc3EFjIobXnUiO8ZWsgMhdAwNGqgmFATorInmhj9WeOoxFha3xgOShLIQwB4nXyGIHzivhOpbmzs8nfV8DXXrwlllxFoBN0mKhe4P2ML7Vma21tIp/fxlODDemy9NsUNBerBeCcgCuiIf/neeLRo6U3sZrEW9chni3zQ0WwckGYTOus6/r6KsuGK38RYGoJxBQhSyOhqk91RkNHtvZcaiTxagnERyBzU7HEejurd7iyo0TJAoAhYNfa+JWbtFr6CMrWQMSfS3JAIMcIiAPRWgCh3Mf5HEQ6QOY8H+6+UJUCVmnWOAHgSiEhAUjgLgATsujJ5TAeA/Cm2V+bsEDm5O51DkDS90Qbak4VCgAAwiLeVDz5MYBHsuhb1p/pn9YJdGf7DpWXzTYFCwI7IqHA0060AKDtTP88UTyArHwomAdNwtotTcC0HeREh8NkASBMpkm8Y+a9wplmTlm0AED2OdUCgMiUqu8BHDGtO0Pnq01YVO5hJuJoG5sWEeVEz3Dw1+hMDrl6os9NS45nuAmPd7gJj3e4CY93uAkDAJn7DkuibtVPUjamlcWotlA0UlaOly0cWD82LSHIHD2SQzpXffEgPAjKoiymflJdck9rb2KPowAolQLZbKHT6rSZUxWpn43BigwATxb9SkssIRScdyQXTzYL0JTDQXq0vjpyQ2+yWVG+cCI2BhztCAVm6QytscQBAAtLrLe8IxT4wExqt3R7g38/BO+VUFyReMrWqLAagGW7Fwsh9ncE/R/qbLaH1pChngFwoAT6SiAvRoKBb+wctjYGjgq5EsBgCfS6vYbnCXPdPQrbhLcFqy9WBP3NFGyGIO99VB4cEZFF0VBVeyHHaNC/W8i5BA8WqTUE4vUKr//eLbdNjNs5OSrN1sbFV8b+2R4x6kXlHC76RQ1jAMyciEypOj6WiEex6fTlprTHOx1KCl8eGlCi5C+fL3UoXFeXLEbPhQsXNw4cHVrh7gtVQ+Vls4Wsgyr8/i2GkVRy9XhnqOZkMUG19SZmKVFNpDGxoLMBJRn50zchcChcz78LuedNeF1fX6V3uLID1+6NJ+Tz1UN+NGg82R70/+rEuy2eWCQKXSCmj10KCRDbK4L+zXYdDiBfq+WPwZCRTn9Zgo7AoJCrokH/7nxOLbHEJgIv4/oruG+HqJZsC1Zf1Bn1i4vQSKd3lqj94aPIrpZ48m47h5be/gUlShYAFpYr4w07o763FB9YLsBDJRAfRTlFLF2AURDcZRdLUSAe33Am8YDOpC0PCVlifhElsEMEXzkUvBlAO4BJWez88NmzfvPb0AunEzM1v9kYhS8JpOAhNIJlIB7NJjIZLgas8dr0ltiQ3TMjcHIsvR4AaIklPMzt7XhSQ745AL7O9qPHaISpSUHhpkiD/12nWuHDsjcVSPYA+PfigJT7db76VotIefZnVUTxYEB+N3MUqbH4SabczIFqTHrhOzksgrPZnAgsWtfi+p/BTXi8w014vMNNeLzDTRgAwNx5CbI0X4zSjzxZZ0HIMeuRuZUfDf1cit0UzzETNbPtTP88x+oiBLjYyuOCJoLfzJQSrAiLszlLAFgfuzwVwB25UtCWh9p6uKU3+Swp2030MIjDME/L6Bet0ZSWQ8qXqrXMXIqwLZ48L9bxpRiAc4W0RgbTZgDIuR0h0B4JBTaa/bXfouFRu0WxFcDkLHoCBPcVCmAkCCuILu2AKSkq1v8awS0mSwjmaT7tstoAEkbGu1Nn0m7pyJSqCwJZA93vqzh0V3j8bXZGXzCw9To6DhbQkOe33O7r1dlsD4doqGqvgA/DVIUUgX0ej6c53wVbmExnfIMPlqCB1w/KysiUwC47h4K3lhtOJW/NeGUlIfMB1joUvkrgtBJ8Eg35P7JrbOnQFh94WCSzDOQ0CKylox6XCBxUXm9XtN4Xc6rlwoULF/95/APhLh4FUhWDFQAAAABJRU5ErkJggg==',
+            ('disciplinas', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEwklEQVRoge2aW2xUVRSGv3U67VBuloCQBjRWqC1gQQSxaSnYF7kYHyDShEKrGIy+eEmM0RgVfUFLFE18MCYmGHpBedBEI4qJlkvbVFTUFnuhSKOCjSACwdpOmTm/D0xNKTPOQDsTnJzvZeasvdZe/z/7nJNJ9gYPDw8Pj2sXi5UgyXY0dOT6zO5wHS002QzDsoSuA/Ubdkrwu5m6XWg6c9b37WOrcgMjFfai5MxsOFJAmu4yV7k4TrakqYb5QOcwzpl0HGh1HbX4J+pw2dy5A1dtuHp/W7Y59gDmPAiaFa9QQQBoNmOHez7wfuXy+b3x1gLUHmhfKMceB1YCU+IuFL0YX8i0m6A+qlg6pydSWkTD1Q2dJWbaDYy/ErEROCeoc1zn1fUltxz7r8TqxiP3GO7TQMkIewL8JdmqiiV5B4YPRDRc09jxGbB8FBoP0i9U5bfxVWVFN/QNHahrbp3mhtLfBNaOYj+APRuK81cMDzpRkqdFnUb0Ar9hagN+Dl/HYoxhmwfo/bGmoXPlYLCmqb3cDaW3EY/Zi32OAR1AD/B3jIqIHnxxiAU4CTwZcnWwckl+l5lp6GBNc9dEQsFCjGJkK4DFUUTnYPqktrHzZSEX8Vy0hoJThr0n40s/wf1lxXP/vGRcsrqGrhylaT5SIfAIMDGWkWi39HfAbUNC328ozl8Qa7JB6po75sm1h+RqI8a4eOvCko4CWy8MZFRvLM3pj7cqXs3xrvAVUV6Y3wI8unPf0a0hX3AbcF8cZUHBa34b+9Lw53w0SYjhQdYtm/UrsLamsf1usHeB7Cipx12xunJJ/jeJ1APRX1qjyobi2Z8r5C4Evh4+JtESMitMhllIkmGAiqVzemS25XIFtvn+orwTydKRNMPXCp7hVMcznOp4hlMdz3Cq4xlOdTzDqY5nONXxDKc6nuFUxzOc6niGUx3PcKrjGU514t09zKpp6nhC6EaTTRFMNtNkXM7LsT6DPoluR7Saj9bsvp620tLS4EiE1dfX+3oys+coSIFrFJiRI8g0V5k4TJDstCP94TqcNuwXRFY888Zr+CbE6xbePzcAGRgMngWwcEghOJGRfaa2of1jzD4YGPDviXdje3t995iMjMBypDUnzO4lxCRssF/40+zf7zLj0rMIsUnU/vAkmVUClekZgZPVje1vWZpvm1w3YvKOPT+Mswn+TabAU4LpWMzjY1dNxGfYYES34zCmGrZZodBRk9Zc1ktaY+P93SbeAKaPVtNoHiKusCv2mrEoylyu4LTB+fB1FjAWGBNDwPVARYShijjXs5+LJ3fOAggmGEwmyqK5Ym+keETDwQv+59P9ASGWAd3AIXOcQ2aB1nV33npy+CmeXbuU1pfdMTPNsXlgS0GrgRnx+YjKcbAPQftDrloye/J/Kiuz0NAESbbzq8NTJX+BXPd2oQWG3YyxLzjgfyHSpAl5WCRZXVNXicx9BrEydsUlij41Oa+UF+UeGP7DjgaJezuEqW3qXCzpHaAgRmqrmW1aX5R3MJF6Ev7HY31R3sGMrNAiQRUQacUkqMrICi1KtFlIwgoPpbqxY6PB20B6OHRB8HBFcf72ZGlIqmGAuqb2Za7sWQDHtKW8aPa+ZGvw8PDw+N/wD8fDwvQ8qHUnAAAAAElFTkSuQmCC',
+            ('disciplinas', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEsUlEQVRoge2aW2xTdRzHP9/TsVtbNgJyyehgCi+aoQgSEoP4JKDxASIvJhIxGH0xmnjZxQvzgY0tCCY8GBMTjSZGY6KJRhQTDZfEGFQ0mxITkLF1EwSnjrZbN9bz82GbbPN07di6YHM+D03P7385309PT0+T/x98fHx8fK5flLGHmeq6YyvNnDswdw3SUhnloDLDkhiXEL8Ltbuu+3XflfD3B1dqYLrBGsyc/u5ENSnudmQrXVgiWAgUCHqBXhfrErQ5bqC1MFH6U8MtGrxm4fpziSWuUg8jPQKsmELWAeAbsLeHCvve37d4cWIKY6ntSKzBST2JaQuwIPuRSoB9acahgDkfNy4Pnvfs5VWs67y8wdAhIDSVsB70Ct41S+3bu6z87GQda8713ifHqQE2TPOcAHFh9zZVzj0+sSGNcOxzg00zcOJRkhjNA06o+UBE/WMb6s/GF7lz7CDG9hk8H4LDTZXhzRPrjldn11g0yVQJ4DfgFLKOkeNMFCN2F1ri55poYstosSYaf9AK7FR2skoAZxG/AOeBvsl6p3MoyCIsGBfN0dOO3BNNFaHTSDa2ueF0z9xkUdF6md2JtNmwdZ6RsSrMPq3rjDUBrpm9YF4dh7kk4z1kXyVlxw5Eyv4cn8lU29lbhePcaq6zXrLHgbmZVDy/0jUdsR8kbrs6Nz82LwuvzjTZKPXR+CrX7FHQTrBgtuNGOCNZS9FQ+J2GKiWzHZRt5uyu8BRpjIRagSee7+5rGXJT+2U8kMWwIaRXBgi+PPE+n0lyIjzKnorSKLC9tjN+D9hbwJI0XbtcnK0tkeB3ucwDaX60Zpq9laEvHNdZA/atR3NrQIH1LZW5l4VZEgZoXB48L2icWBe2e0+ktHu2csya8PWCL5zv+ML5ji+c7/jC+Y4vnO/4wvmOL5zv+ML5ji+c7/jC+Y4vnO/4wvmOL5zvZLV6KKm8riP+lMmtRCzAZT5y5oPFQP3C+k1qB9ocaCtcGjzVIA1NJ1iDWcFgV+JmF6qBaplVGSoBKwGFMbcH8QfQI3M6TZTDJMvrUxEGW27iAGh4TsHVyW34nQ0fu0AyGv+rtvPyJwYflqTCh7Nd2G5ot+L+QGyTYFsyGr8fmPdvgjGvYKCra/mmzKKj5Gp9eB5oh2BH0olfrO2IvVY8OLg/3eatZy5cCAYGQruSij8rVJGjTECae9iRTevrOA6xELE7WVR4xsS2ic0mthUMBtslexWYMdl0Dp5X2IUjgrVp5nKBHiAGICg3KAWKM2S4AdND/6l61bxJCvoM/h45DgPzSbcTCY541T2FS1LhF5NOwiQ2GtYu2UlznZNOirbGquDFibt4tpsFVnTHbiKlVcBdJrYCS7MUSUeXjI+AYwSs9UxF+NcPpNS4Hmaqb08sdANUy3Fvx7QadKMZR0vc0Etek2bea3ktmKkmGt8grBa0JfOAcYM/M7S3ORI6PvGDnQlyIzyG56K96xxz3mD48TIZba7cXS2RshO5zJPzPx4tkbITxbHQWqRmvB+UhtRcHAutzbUszMIVHktd5+Wdhl4H5oyUrgh7rKly7puzlWFWhQHqorGNZtQDSDQ2RcJHZzuDj4+Pz/+GfwB/1cB3EWv8ZgAAAABJRU5ErkJggg==',
+            ('planejamento', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEX0lEQVRoge2aT2hcRRzHv7+3u91oLZQKwT8XI6ndVQ8KrWg2Mfai6EVEhEr+lIJ/LmIPWg9qiyheVGgFPfVQyGYprKAoiqCHpk13U6mlB2m7WSMRPNj2UOqfpO7ue+/rIUm7eZnZvs2bWRt3P7eZ+c3M78ub3++9NzNAhw4dOqwhJErnQ0dmuxLJyrsgBiE4Wqsk9+3a3vOPKedszBGP4kw8UXkPxOsAAOKheKIiAPZEGdP2HE4UZxzBY43KJjA9RyTBDKyQYNkEpueIJHgtEippjU2V0w69HaRsdYBuytV+aRA31402D+CcYR/1cxA+BefhYxK+Pz7y6L2/X2+whoIPHZntSiQqByB4AUAsmt/WmSfxznBmy0ciQp2RVnC++NtNVX/uewgydvyzBQ8OZ9Iv6Vq1MVz15/avPbEAIC9mi6Xd2lZV5dhUOe34/k9YuYyvkPhZHNQWy/91DK8DkMbKzP2Xj3jvaKb3YnAwZYp36O0AJCBWvq5V143s2t5zealmvFA6DeCBqyZEeTiT2tqcnsZcb46xo6UeJ46vANxf121DjN4QgP3B8TRLWrYFKq4Exd4ojA6mZj2fzwLw6uspHFTZ62K4O1CeUYkVwG1UNkGYOXYOpMuAlAJ2d6rGUwvmitj1VGY+MdGobILwc7C2rKQJ10ifaW4tuTeRrHDpT8atJvdFGa8Vc0QSvPib9kaUMVo9R9t9S4d6wiLYmCuWnrPtTEQ2UvtBeQ21YMF61HUmcReAvBG3WoVgvapauaRJ3GbXG/voNLRdDCsFi+B8qx0xjU6DOoaJuUDnX2H59WOADxZzzQIBDUuEytIkLg9nUp+Z8csO44XSm2HsOjH8f6ftBBvbRyYp41OlRxzIwm+ZL3OexH4M7jqYtmsWI0+YpOSK018IpUAiTyJP4TcO3F+yx6cHbNmtBiOCDxdLDwN4WtF0iwjfsmW3Gtouho0Ifr4vdQLAl4qmv0l535bdajCStESEJJ9RJpn+a0nGtN1qMJalF483iq22a5a2i2FjTzh7fHpAhG9DcCsAgPAhmAheUQhrZwsjgscKM91C91tg+U4JiG31VxTC2tnEyJKOSe1B3ZaK1B3IhbWziRHBHhOndf+fJArN2tnEiODRTO9FQp4E8B0EpyA4BeAkBB+6teTeZu1sYixpjfRvmQTwhCk7W7Tda0m9ibfihE4SrXAmIstXq6gPAJWCfUHgNgxTuRNnNxtyzDj54plNAHrr60hcUNlqjktlIlATo+d8npss323CQZPki2c2Vf1YDkBXfb1QflDZq+94FGa6HbgzADYEmlwA5yComnA2KvSREME9CIgF4Ho+71s4KF+O9tpStljaLcQB0062BPLT4f70K6ombZYe6Ut9DPCgPa9swWOX/oy/pmtt+Foa6ku9LMI9AOaN+2UeV0Q+ufRH/PFXn9pc0RmFumuZPXb2dicuQ6T0A7gDcmO8v4UgwQsC56Tr+4dVMduhQ4cOa5p/AcsFJgaoeKbbAAAAAElFTkSuQmCC',
+            ('planejamento', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEaklEQVRoge2aXWgcVRTHf2c2STcmE2KFoKbkQ1Ix6INCK0qV+qToSxERhOKbHy9CCeaztiX4la4GWlGf+qoICooiCPpSLYpSpQ8+VNpAsg1im6eks5uPZrPHh2yS3cmd7e7OnbVx9wcLO/eeuef8d+85c2fmQp06dersICTMyePTGl920m+KcFCVH+PZlhPjvbJsK7gofDSECWYp5r0lyKACCA8vxTwBhsKMGbUPJ0wwDjxR7NgGtn2EEpxVaSh2bAPbPkIJ3omUVLSGZ7z+mPCCovtE6FAkd570g96WN9wi6EXLIRbxoVlwriLZc85a7JN3e1r+ueloxTrHpzW+EkudVngJiIWKO3oWER0/ucedRESDjAIFD8xq8y5N/QAciCS8iFDlTKLbfSWoPzCH45o6xQ4TCyDCyyPJ1JHAflPj8IzX7zj8yfZpvARcBlZzp//HOUwT0I9/PaF4mVX6JvvcOf9oxhK/XqB8YkW+jWdWXxzvvX1+o2kk6V0Q4cFNP6qXEt3uvrI1FeFmPo7NzPdmnNg3wANbseI2NMlh4JR/POOUVtH9vqYlv9hbhbd72qfF0eeAtcIePWiyD8hh6fA1TJnEOqKZYsc2KMXHxJ62S8Bf+W2CdhrHMzWqFk5nVf+vt04WzhY7tkGpPlQ36krOLmBFFmqZ1rzmHl920rpxJ9OcbT0RZrxq+AglOHebNhxmjGr7qLm1dPA/rGxepQVtH016z1cnpErR9s2AAxeWAYJFaPE19ACf2wksKqTgq+DTkMM8pVXvjCSmahKgoeZy2CxY5GqV47BPgAZjDquSFthKC9UZkEgvP+HR93K1BhQU0iar4CqdVwMUmU90u1/YDM82I0nv6GbIQmClrufw/52aE2zvObKqjCS9R0WkE0AcJ726kv1921MH23ZlYkewqozOpr7CkUNbTVkamkiNXbn+zERX27lI7CrAypQe+9t7BDhk6GoFeSMqu0qouRy2Inii0/0V+NrQlQJ9Jyq7SrCTwyJ6UvVZc5Fpm4vMrgLsVWkRTcAvVbcrk5rLYWv/8NiV648rcgy4Y71Fs6hz1r9FoVS7qLAieHDK61DkO9C8pwwCovvztyiUahclVqZ0rEkeKhSxhagcKNcuSqwIXruhF0CM958q+nO5dlFiRfBknzsnZJ8Gvgf+WP/oeVTeb15zj5drFyXWilZuffuULbuoqLnLklGw/w2dCI3VCadyRApnq4j5BaD57SGOfzfMfUOzC3stxWadgdmF3UBfQaPqNZOtUbBsfyUZi6nz5Why/h4bAdpkYHZh9y6VT4F4frs68pvJ3rjHY3DK62hoZArB9XVlgIvADRvBWqARuBefWCAjjt6fe1FeQOC2pZFk6oiInrYcYFUQ+Hiiy33N1BdYpRPdrR+ocia6sCLjp9RK6+tBnUUvS4mu1lcFGQIWrYdlnwzwUXql9ckP98pKkFFJey2PzqTvUkcPK/oY6N0gt8T1W1BVca6BnhfRz0w5W6dOnTo7mn8BYNAWl7yyABAAAAAASUVORK5CYII=',
+            ('painel_analitico', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEVklEQVRoge2az28bVRDHv7ObxAL1hppCjYSCKDYcOKQCJbHb4hblGoWDqxCnUi+cuYBApaVFpUhwAE5IcKJ2EmIQKL2AiqptI9tpEQIJpGTd0ANITtr0D2jteN9wiF0567frH7ubbMJ+bvtm33i+2pnZ2ScDAQEBAQEBvoGsDJfzf/erinjJEMqfp2LPrW9nUF6iyBbTueIRBdU7LMQvCqp30rnike0OzCukgon4DIB9tct9tes9gVQwgAMtrnctVoL3LD07HYAVzEyZRX1YAYXbuV+AS6nh6CIRsd19vhTMzDRdKP5IoDHb6BsgEKYLxXlmHrcT7cuUni3oQwDGutg6VttriS8FO8EgxbbB+lLwxEj0JoB5L3z7soaJiJl5XNq0mFQGfwGgvxvfvhQMbIoGUDCvZ/L6RXQpFvBpSltxOa8fB/CuEx+7RvDMzb8OKIxpAKoTP7tCcDbLqmH0zoHwpFNfu0JwJVy8QMAx07Jg4MtOfflesE3dXgLR1U79+Vqwdd3yQriydqEbn56+lqbzt48yxOa3NNEnqZHItXb3ZrOslo3iHDXX7brKNJFIJKoz+eV7wnRoo7K4Z+fXsyecXlwaZIifAYwCGAXz1Uxev5jNcltd1qpuAZ6aiEdXAelENl9bs8QTwdmFlf0klB8APGb6rTPlcPHabE4/aLc/k18eBfCexPRxKvbCo7olIp4ciYwLoQwJoQxNjkRsv5QAD1Ja07SekmrMAXhGZifgmEH4I5NfnmoMvs5sTj9oAGmYHgYDN0KlyAdN/jYF3gKAU23E5/oTLvU+9SmARIvb+gH6yZzi2SyrVcIMmkfH9R7GG8kkGU7jc1VwJq+nQHhLYlqz+O0tKd5O3TrFNcHpxaVBAF9JTNpGJfQsgI8ACLOxnuLpgn4WbdStU1wR/M2t5SeIle+xtUkBwL99hnrydGLgYSoWfZ8Yr4FxV+KinxgfNsfDC+HK2nk3YqzjWLCmaT1qlb4DY8BkesCKGE8ePXS/vjAZj2oqcJiBG224fvS+dRpjI44F2zSpN6eGX/zdvDgRj66GSpETsEjxGq7WbSOOBE/n9ElZk2Liz1KxaMZqXzJJRosUv+Rm3TbSteD04tIgE76WmLSny3ffacdHPcUBaA3LV/pKkfPdxtWKrgaP7MLK/oowzJMUAPzTZ6gnO6m7iXh0lZlPpHMrrwDAVPzQr62mJSd0LJiZaaZQ/BbNk9QDVsTryVj0vmyfHZ1OS07oOKVnC/oQA8clJmmT8hvuDB6Mz+2alJ/oWLDkk+xKeGPtbfdC8paOa7h+SL61yUQ9azJu01WX3s4m4za+PtPygkDwXicQvNf53wlu97X0fKag/+ZpJG7BECBc3yiHzp1ODDw0m9sV/DgYh10OzTsYL/f0lglA0wQo/+sh4Oqxyk5AhJhsXSpYMK57Gs02wIy8bF2a0tWN0NneUJnBeBW0yxpbrYarldC5nQ4lICAgwDH/AWHBl8yDERw0AAAAAElFTkSuQmCC',
+            ('painel_analitico', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAETElEQVRoge2aTWwbVRDH//PshgSv6aFqCm3XIRRx7CEVKAiVQotyrYIUVeXjyplDSbwJLS4qthOQgBMSHPkQVVBRegEVVWkr8RGEQOLcoHSdD5revGslgvgNhzjgrHe3a++usw77u+28ndn5yzOzb58MxMTExMTERAZyWjh32+hN7qGjG3/z7+89nl5tZ1JhIuyMml4+nuzCPIi/S3ZhXtPLx9udWFjYCgZoAoBSu1Bq17sCW8GSccDtupNx+IV3L8mdTsARZhq7YzxNRIe83c5Lk33pH0HEbvdFUzAzZUvm1xB02qsLESFbMmeKzMNuoiNZ0tqSMQjAs9g6Ttd8HYmkYF9I9wEbScGFQ+mfAMyEETuaPUzEReZhu6HFhAQxPgSht5XQ0RQMAEQ8CfxgNWd141KrYoGIlrQT2QXjJICsnxgdI3j8D/MABD4HkPATpyMEjzAnZJIvA3jYb6yOEHykZF4EcMJilgR81GysyAt26lsC8gBfazZepAW79O2tB1TlYisxQ30tjenGswRMAIBgmsr3Kde9+o4wJ2TJbOxbxqokcTZHtKEtlu9CWhwF7rrFDe0XHl+oDBDwLYAhAEOS+FpWNy6NMHuask59C6JXpzKpZcB2RzZTszkSimBtxdgvE9UrAHosz5o4UjKvj+qVg27+Wd0cAqDZLBWKGeW/viXioqoME8lBIjlYVBXXL6WtJAIlx5yUf+EymPocbjkhWP5WE9XAqF45COZPbXK7Oa8qbzU4EHFB3TtXUPfO3U8sbIL6Zq1kvkuE511vIvQC/I21xEeYEwLyi4atI2NVQrw0TVT1m1+ggsdK5isEvG6ztOLw7G0l7qVv/RKY4PGFygAxf2y1M2O2u6o8BuAdoGGmAv+WuHEeXvrWJ4EI1hbL+6qCv8L2IQUAuujCmVw/rRcz6TeFwAsA/mwIsFnCb9vkc6tbVXJB5LiFb8E55qSs0jSB+y1La0KK4cIj6Xtbhvzh9KyEOAbg5n0Db/bt2RzRht8c6/Et2GlIMdFr+UdTv1rtU5nU8ryqnIJziQMB9209vgRnS+bL9kOK359Ulc+c/KaJqm4lTkA+yL6tp2XB4wuVATB/YrUzY7ZbTY96ibFV4syYrTNfvR1w39bT0l5aWzH2y43qFTBtH1LEd8QeOtNM301lUstgPqUtlp8CgMLhh372soFoleYFMxMvml/a7KTWRDXxYl5N3bP1c4OIC8Bc034t0HRJa0vGIBgnrXanIRU1AnkPM/CB25CKEk0Ltvkku9qjKm8El1K4NN/DtUPydg2ZoGntxKONQyZoIn2mFQax4N1OLHi3878T7Om1RIQnsrrxS9jJBANLsLjRLVMXcv20bl31+h5+EMCxYBMLCwKIn1xLGASgYQdoW9KCONBjlZ2AmJ6xs9v/9RC4EWo2bYCJv7ez25Z0TzV9fl1UGCSfA6jDBttmD/dI5cJOZxITExPjm38Aa8uPqw8c2HMAAAAASUVORK5CYII=',
+            ('pausa', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEzUlEQVRoge2aX2xTVRzHv7/TrSWIwByJGXtBt9JFUOKUqG2VzL/JDIliHEY2jfqmyd548sHGxCfjC0SjD5uBOg0Vo4nJeBBTYFvRuBjFDNeWmWgAYxyugo6wrefnQ7ukPb27/3ZuGfN+nrbfved7znc753fb3+8CPj4+Pj4+KwbSJZRgFuFMPg6St+rSBACw+CMfDY8miKQOOS2GE8yiLZP9koBuHXoqDAxPRSO7dZgWOhbUNpaLeWUWAAjobhvLxXRoaTEMgWYtOnWYQ4/hG4gGqxvsJCMG76wJEt4m4Ds3i2JgJxj7q+U4OpSZbFx6kL3kZpq0lpOMmOjpvmjkC6fjACCZyT5FzJ87ntNGcjPd0l4nI93YSW7mZ7geyUg3Fmv2k5YlBsnIKMloR9O8jg0zKNOrJKNkJjtPYKdS12Xe/92WNjfMNF87gJd+FtYZkgipMSExZzbG1DDxwiU1JiW2OF6ZZ8jb1QgT/jQbYWU4C1QfEkH0WI0Is9YDTAYfiAznEPS4EpEIiKyZtqnhfQ/eNcPgHypjDH7k49GJbVWzsJytXaDcaKZtBsvaZ2kRuFL5e3IkuwOMXcpt4733hy+baVsnLaZP1DFFCryfTqcrMrz4rWYciXsstZeCuFMNBRH4dfHnD8bHG0nwe1B2AoOOWElbGg6J4gCAqr8aAfELwZbBRdNTsUgeQKFqcuY9qYmJoJW+yoHhfIhAe5Tw9N5o+y8AkE6nG266tm4QQFS5p7AwFxy00rc03BPd9hfAbxpc6jsfbEkfHju7vfRhnY4p1zfPzzS8ZqWv0rS+2A+w+s3sGBFxciS740Kw5SSAXnUcExIvdd1WUOMqtko8qRQH5lqzXwHoMrgsCTgBYIaBZ5RrVwHa1RuL2PqaeHgkd58Q8gSANcoiP2NCc/nM1q6Z+fi5WMcTdkpAtmtah779uTmwQGkAd9odU6YApud74xF1B1SRHMs9SZBDADY4EWfGmZAodpV2ojWOinipzMQt8xz4lIGHnYxD6dF2lJkOhi5uzfT0UBEonceLwdYoIPsNdocNVT4eFHKvXbOAi6plKsWB+c25fiZ+Aw7/GwAAxr8QXMq4TFsArHWsARSYkJh6IHLQaSXTdZl2aORME4vGlwn0HAOdqE6APwLYDiDgUn6BwT8R6O6KmAQwzqAjoVDDQM+9bX+7EdZSl/7om/x6krIDEptA9E8+Gh5tP53rAvMhAK0O5c4T44V8LHIynMnHwbwOAtMsxKTVhwo7aOs8GDEwOnnzGmA/E14FLKsn0wx+d47pnVfiHVcs7nWNp4YXOTCcDzVt4EcJ8kUAzyqXjxLTh5cui6/7u8PXvF5LXQwvYlSNXE510w1+AWC14xte7fiGVzvOC/EOUDuPRl3Gqq6g5tcbjPDsOey286jz9QYjPNvSbjuPOl9vMGJlnmEPu5aeGZ6KbR1jYNgrfbd4lrQSRDLBvNv6dYk6dB4r8DZLlxLPKbN76tF5rGRlnmEP0fZYGhqd7GLC6yA4arEwYyMBbVUxYIqoXNhnFIjx1r54R1rHOrUYTp4620IBcQ7uCnJ2mOWibO976I7flyukZ0sHGjrhnVkAWFueY9noMVxc+B5ATQdRI7PlOZbNdT/Dlmg+wz4+Pj43FP8BrVfPdiiKcN0AAAAASUVORK5CYII=',
+            ('pausa', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAEyElEQVRoge2aXWgcVRTH/+fuprvZZJs0MYitG2NjQbBSjBQhDZT4CZWCVoIifoAPPigN+FDTxAcHwdpaxIeg+NKIDyKlFQWhfbCSVmpfDOIHgiVVmt0FkaQ22dlkd5PsPT4kwd2Z6XztnTWN83va3Ln3f8+Z3HvmzjkDhISEhISErBtIlZDGLAqZfB8xblWlCQBM+Ksx1XxRI5Iq9JQ4rDGLYlr/CkT7VOiZYD4T70zuV+G0UGFPKaPvCcxZACDaV8roe1RIKXEYQLsincDnUOXwTUPUqYObYMRMu0FsaKTjAH/vzyzaDeJD1XOI3sNTesMNbXAZ3GyDVi3BiMBPvtO5+Uuv4wBgOJ17gkFfeB7oIrjZLunAg5FqXAQ3pz1cj2CkGlubw6DliGUwMgcZ5Sia17PDRPKSMRgNp3NLrO6UGui8/7slbeuwlLxkbGOmGz4L6w2DYqZGiizajbF1mKO4Zh7BXR7tCg7m7eYmTNsNsXVYlPkygKojFDE9YuwnDX1qhcm8MS3nIHrU2C1eKl6207Z1+OgdrddB+LHKGOChoSn9nqo2Fgsmo4FWO20HTM9SkqRX/j2Uze8CsLeqD2hC29GesxN2EbT4M+MYInykMf8b4aMybR5H9ztrW0NMPca2sihPrf1+eYIbiPlDmI/GJ520HR0ugU8AMN61vmJWH1tzOrE1OcnArKHPAe1X3uSkb+TgJMcYOGBonjmeavkDADTmaFuHPgZGb2UHBmZj5aUxJ31Hh99PtfwN0FumC0zPFzP58ZG0vlMjkgScNfTYWkzOv+qkb6Qprg8Chjcz4rMg4qFsflcxm78Aoucs7NG0O7cYb7oJV0/tAebI9nT+ayL0W1yWIJyHxHUQnjJcKwBi79HOJlevicOZuQeYxXkA8aoLjM9BaMfKnrWy+Vw81fyYmxSQ62PKcDbXzpLGAdzrdgywstRA4tljqSbjCqhi6Orc4yTEpwBavOgD+LlEsn9lJTrj6Vz2WmauLQZxCowHPRrFIJwm5tErqeSlU0RlYGU/FjL5XmIMWqwON5wrkXzarbOAj6zlAHOkOzM/CPCb8P7fAEDzAK9F3C4ACa8KDMyCSWvsbBr1msn0feI/PDW7BRR9iSCfYVAPqgPgTwB2Aoj4lF8G4Rcw7qtokwSaAHBSLi2eONbdNudHWE1eevLa5oV49O4IordIlvnGVPPFxfR8vyT+BMA2j3JZIfDCpm3NFwqZfJ8g0VzG8kyiuPyb06HCDYG+070+PZ0UhfghAK/AOXsyA8YHMlF8792ODt2hr2+CfYld5eAkxxINuYcpIl4EY6DyGhNOC4iP88XEN6M7qBS0LXVxeA2rbGQt2U0/hAmAjU7o8EYndHij4z0R7wFj5dGqylhZFVT9eYMVgT2HfVceFX7eYEVgS9p35VHh5w1WrNc9HFjVMjCHY6nkd2A+E5S+XwILWhqR1Jj3O3+7VYfKYwXBRumVwPOtXZ96VB4rWa97ODCU3dqRrN5fZrxB7K3EQkArA92Gtt/XEvtMmI0Q3j5ye3JchZ1KHB65On+bFPIKfCTkXLIgpLjrSFfTn7UKKVnSZSz3IDhnASCxOkfNKHE4gugPAEwVRIUsrM5RM//5HnZC9R4OCQkJuan4B8tc3CUX1X0tAAAAAElFTkSuQmCC',
+            ('perfil_candidato', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAFw0lEQVRoge2ZX2xTVRzHv7/bdiAKxmlmlD8JOFi7CTGiKLub2AfEYNQHZALtRhTQhD9DQ3yV6YsPSgYBnkgkrp3EQnwgqEEeJmztRkgMEWHttmQPCAghKOJG6Nrz9YGhd3e3W7vbzpLcz0tzvud3zvn9cs/53d89BRwcHBwcHBwcHAqDZGPU0tnj05heQ8pzGlBGyW5cwSEUBb9DoR1Khetfqrwy3pAxHT/Y1j/V47mzG4KNAFx5c7QwDJJoCuoVX4gIMxllDDgSu/hAUg2cgEAvjH+FggeCuu+9TL1apo6kGmi+/4IFANkUisW3Z+y1Els6e3yaUucwehvfJtErGoby6eKEIUoA+AC4TT23FNzlDXr5NfMQsyEAQGN6DSCmYOXYULKk/h3/3D/z5G5eaDkZn6u5cRTA0wZ5uovpAIBms32GLS3Pm4TbxRgsADQs8/anFVcBSBt1CpdZ2Vs+YQBlpnZftsFG2s4/lPK4n0mLPOwib7qHUmfr/FV/ZzN2oqyv9fWEo4k4wKp7mgAzrWytA+aos5u2tDPQ2t69mJp8nARWAnQLCCVAssSVCkfj31FTn9Yvrfw5l0BygyPyCjMd13wsFY4ltlCTTgBvYPRCbgBvitK6wrHElnysZwfbAYdi3WtB7gXgGcfUA3JvazSxxu6adrAVcLird4ZQdiPLEhWAENwT7uqdYWddO2RKWtmh0m9hdIK7IUAzBAkQFQQ+BFBq6C9jOr0KwEHzdKGOeIUIFko2tbrCdY/2YFdd9ezbubhsK2CSy02+EZBXA3rFmXtCOJo4DvA0DLtAIMthCjgc7d4B4HMAwoyVsAEBkhzsa4n26VYFRiZsnmGZZRL6g4ZgAWC43W/UCM42tiMRukD5BNkfjXszlWuSfjeXEXnJ0vcTNgPmbyZhXkt7zwtGYbg9z6gJ5KKxXVcnaQh3AshmMxtn6lN0fZnLCHtJC/IjgBGvGU1TP7RGE3sgvABKJaE+MI8ieMKsBXXfrlBH/FhuSWva5CatJHFkishnAB83yI8QbLr7rKwemFxNkkes5quv8SYAJOz4NB62tvSGGu8tEW5D9luRIty2ocZ7y866drCdtALV3sMgNgPjfiMPgdgcqPYetrumHWwHHO5IvA3BJmRTWmrY2BqLr7a7ph0mfIa/bks8pkoYBrgi60HEYgKRcDR+XEtKcJ2/4rqxu2grra9iiZmKPIG71ysTYYWaok4e6ogvX1vjvQwUcaXVRGouMoLMwRLARQC/Dv9au0+pTAm+aSK1oq605scSWwFUj1qa+AVA/VBySmlQ984J6t6FQd07R1TyUYE0ADhnHiNATXksPqnfyDkFTFIU0GjWRWTfrKEri4O6N2y+CgrULvojoFeEZiavPAtyv4ULjatXQxVlpRXq6F2iaXjKJLetW7qgUaRiTGf9fn+K5LbWzkQViJf/62F5qKN3SUNtEVZaIlxo1jTF5rH+2hg5XhjqiDeLGAP+d97TRVdpaeAcsybKczaXOYj0KHvR1Gwr20KQ2xnWZHCkgAHX1acu5zLH1MuVl0AMmNzIaVvaIaeA7yYI6RtuEsKddXUy7hWukdGfgrknHjtYBixAyqR4AKBBL79WItMWUdFPwhfUfbsmsmhQ9+0i4aOiv0SmLcqlcBiDkflIrO/SLbNhKBY/KsTrBiktLuULvFjZmwfH8k4kdr40SdclAFPvaQS+r9e9r5ltrbc05SeT4mJa+7a1vWeelfn/SSR2vjSpXK0wBAsAQjltZW/9d2m0r0xDqg/AdFNXCkA3BMl8OGsXKnhEsACmYAGk0opV62t9PeYxGV/woVh8uxC78+3kpEDuD9b4tlp1ZczS9dXePQAPFM6rQsFTN/5y78jUO+ZrKVDtfV+EHwEYHMuuSEiJyL4bN92vNK6cfyeTUVafY6FTF57Q3BIgpQbAk5DiuM8WggSvCrQzKaUOWZ1ZBwcHBwcHBweHyeIfJvxD3otU6IYAAAAASUVORK5CYII=',
+            ('perfil_candidato', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAFvklEQVRoge2YW2wUZRTHf2d2l27DbrkoNVy6BaySghAjiomQCA+o0agPSMQgPhjQhKsEbBc1shpDt1xSCPBEog9ijEB8IKhBHrw9CCExRIwKNEK3gEJAobulXbo7x4cWsh1m6C6zC0syv5fNnHO++c5/9pvznfnAw8PDw8PDw8OjNEg+QQ2nkvU+YZ6ij4pQrUhe40qPmmD8g5g/GVnfznVjB/890IibJh47qcG0L7VZYSHgK1qepeEKorH4mPBGRNQpyFHwynatrNDUAWB6SdIrEarsaK4Nv+HkN5wcQU21cJeJBRBhUWNbaoWj387YcCpZbxgc5cZl3AWcAHqKl6IrBgH1gL+fVUlmeqjbWBc+bx3gtxoAeguURazIvmCmZ0Fs3LBLxcvXPe+dujQuY/j2Ag9dNwph/yCZD7RY422XtIo+ZjF1laNYgI/GDj0phs4Bsv09+qRdvO0/DFJtMbTmKzZ2/nyoqyv4MKpDELlcWdl9JFZdncpn7K3SNKbqeDSR/BOYdM0m6Gi7WFvBqvhyd1pV69O7kWhb51TEfL+7m2dF8F/bqru7KzPRRPIrwzQ+XDd28C+FSckfVXpyczZVbLU5VulCaEwklyDmz8AL3PgQ/cCLpmEebEwklxRjPje4FhxNpF4R2AoEBggNCGxtTCTnuZ3TDa4Ex05crEJ1M3m2qICIsiV24mKVm3nd4FC08qO7IvAS0K/ACfxrQosox1SYYMBKheE5AdXpisAc4BPr/RrOdEzwZWSy5vEADR8XujR0sKVGugrJ2ZVgQWZbmlZVjGeaI4MPXzNEE537wTxEjghFZmMRHE2kVpHVDSr5rRbThApSratbk9PtGgwnXC1phTEW08l4jliAvuuTlria3Iu5qj7gA/J/Na5R5wvo64UMKEqVvptwJVjgtMU0fk375cdzDX3X4y1x7bkXu0WywFrA8bPOgdZsj3xcyABX7zDotyD9thlV45toe3ILJr9jMNFU3rKuU0EPWO8Uj4Q2NZzp2Fdw0aq7jUUrW5neY3QFm4D7cszDUGIIYJ/5uWxleo/d/daPrjoGHHOT00C4WtLrR4xIoiwj/6WoKMvWjxiRdDOvG1wXrXhteDewmAG+kbXXv7gv/o5RhNYy+bLCIgZoLaXXvzDalpzrdk433PI7vOpsx72DMrJT4ekCNs+pCLvWJJL7r/r11U2jqi7kOsu203q3/crobCZ7QHuPVwpG4elARn5oSHTOXh8ZfBbKuNOKqRpZsrtwFqv07rO/9f06FbSJBuYXMVWjrDutdCK1FOUJG9evKrIgmM0Mj0fCkXgkPDkeCUfQ7D2i8hpw1GbMjK7Tqdv6jVyYYFVBWG7j2RasCU1trgnttB4FxWuH/tdUG/o0WBN6RGC7daAoy3eDSTl2WmtOd0xTjPtzbap81xwJLb/ZaT9ATCSD6rJoe2oSMDPHVbfmdMe0psiQ8uu0FJlsY20ZSOx1RFQSHS2KzLS576Hy67RUIlaT3+8/UsgtTH/ghngxpcYuthQUJFhVr/S3SOfxUZVnC7nHXyODZ0A6c20mWtCydENBgvsKRGvfpQJr+z7t8sbmU7DgwuMGW8GGaCb3WqS3bdxYFz6fltAUhFmmT+vjkdCmW5k0HgltMn1ajzArLaEphTQOToj0r0ci9mfpttUwmkjtBX0+x5TNilm/oWbICbeJlYKV7ZeHV6hxBgheN6p+Ha+tes4aa/sPC3xvMfl8anwZbbtkPbm44/SKlc/IFQuoIYfs4m3/4dWtyWp/gFaEsMWVAf4ArhYj2SIQAB7EIhbIiKGTmsZUHbcOcNzgG9tSK0R0c5ETvC0IbG+KhJfa+RyrdHNtaIsqO0qXVsn4MZUOrXJy3nRbao6E3hTkbeDKzeLKhAywrTMdemrrA5J2Csrrc+ydU50j1dD5is4AHQVSFufZgqqKcQ70sIh+bvfOenh4eHh4eHh43C7+B19ZJkZw0fQnAAAAAElFTkSuQmCC',
+            ('pesquisa', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAGBUlEQVRoge2ab2gTdxjHv89dmtZGa7uJg04F8U+jgTE3X7ikdmQOxG0dTrEym4wNxxyCjs0XG4NtghsovpHCZHawSm2rtGMVFZ0wLbNp0FkGdkRTovhi0jmVOWedbZK7Zy+asebucrnL74oL5PMuz+/3e57vN8f9/iVAiRIlSpQo8b+BpjJ5+8DV2S6kFrAkeyitTGOiUUWWblZUpa41+XzJqaydC0cNt/Vdry5zJzeA1TUgagDweI6uCoOHCNJZVaWeN1YuvuCkDjMcMXxkILFAgfIRAyEAFQXIiBGwpzY5cjgYDKad0JSzksjgA4ODlZXj0z8l4AMAZQ7oucTEW8P+JVEHchlSsOGuSMynSlI3mJY6KQiAQqBdCf/iXTuJVIdzF2a4MxIPMuEogCqT1DEQ9zMQJ5VuksQqmD0MWgDwMoAaAMwwKdPzxz05vP2lReOFaMypyu6AjNmTMHpXGQ9Y4laodCBc7x02y9PWd73C7U6uBXgHA8tzyDvxZHLkNSffa1uGuyIxn0pyFMZPtocV9b1ww9Lf7IrojMSbmbAPwCxtG4Naw4G6LXZz5sKy4QODg5WepOeiwTubBmNbqN77lYiQjvOJOaQovTmedjgU8HaI5P8XyWpHz/j0z4zMEvNGUbMAEFqx6MYY4wUwBgyaW9oHrs4WrQFYNHwoGlsI4H1dA2Nbc/2S75wQAgCb6733iZONAF3VNNVISH3uRA1LhiWWP4R+nf3WiSerpXnlU3dZUjYC0ExU9GZ7JDZPNH9ew539QzWZHdR/MB6wom4XLZ6L8HNLfwawXxMukyTXu6K58z9huWwDNEsQS9xayGxsB1bU3QDGsoPczMxCu8P8hpnWaEMypFaRolbIfKHHNeF5hwcuC+3s8hpmYGV2hGKb/HVxkaJWIZBuQlTJ9bxITlPDXed/eQLaIx5zRKSgHSTmc/oo+4RymjWqaXm+NkaEyyIF7fB6vXcEwL1sAdBpsoOpYZJopjamEt8WKVgAt7I+MXSa7GBqmA3OuMSUEiloH8q6CiLALZLN3LCCUV3M/Eg3BXDWQYWB+yLZzA275N91A1jsHbJDy8lEOYDaLE1gnSY7mBquqEpdA6BkFSR+RqSgHapn8NMAZE3Y9JydD1PDTT5fksFD2VFqaOu7XsBFnX0k4tXaGBEGhXLm60CQzmpCMyZuKqYWZiYibtaEU5BcBmuzdfIaVlXqMZCzQ3RPm4+u6PCrDCzOjtLp0IpFf4nkzWt44pKcYpNjDCzvGhjeJFLYjO5YzM3AHm2cWG0TzW3pPEwGxZmwr+N8Yo6oACPG78pfAKjThOOJgPeoaG5LhmuTI4cBXNKEZ5Gi9Hb3xaaLiphMx0A8RIQdugaij524p7ZkOBgMppl4K7RLFLB83C2f6uwfqhEVAkyYBfANdJeLdCLkr+t1ooblS7ywf0mUQLu0cQLqWXJf6Oy/8myhIrpjMfehSHwvgHZotrPMuCPJZW8XmluLrZl2J7O0MDp8BMAGg+Y0gP2sqLut3oYwM2Vm4z3Qv7OTVZ5yw7O+yT/3oR29xqls0nIyUV5TrfQQozFHlzEQjhFTr8R8LnPEyxr/WFVqGZG8GuBN+qUnJ2fc5GkUNV3QWtrX1+e64a79ksDvWOj+J0B3AH4IoBoTe2PtdjEbxh2Q/lcIOGBaaPOQmWRaADgyaU1AJyohb/6b0gfB0N2nQdC05UnLiFDA26HC5QX4awCif2GIg2hdKFDXuC6w8JYbnvVg/sGg36okj35f6HLo2PawPRKbJ5NrC4NDAKxemKcAOs1QD17ze3u162x39NdpSXX0GIhe1A/lc+6k+nJT0Kc7s5vh+H6YmelQ9IpPgtwAsA+E+WDMBKGcGPcYuA3iYQAXx1X6cXO91/RA77TpKT0AOIWTpovCMOCc6aIxDDhjuqgMA+Kmi84wIGa6KA0DGdP84DiAVQbNZ1LJ8lfeCs4f0zYIbTweJU3+uQ/d5GkEcMageZWrbFx3sgOK2DBgbpoIAaMxRW0YyG2ajf8cU/yGgUmmCXsB/ATC3nSq/JNHratEiRIlhPkHOHVTEhs9bt0AAAAASUVORK5CYII=',
+            ('pesquisa', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAGBUlEQVRoge2af4hUVRTHv+c9d2d2Z2ZVdC1qZ9vFrGj/yfK/yigDkVqxRAR/QFBkCFuY5ixC9cDS3TVQjKQ2KAnBaKMVlUxIISvBjEBhY0VN1l1WWwV/zIwzuzvzvv2xW+289+bNvLlPbGM+/825951zvry5955zZ4AyZcqUKVPmP4PcTucbzsVnVQQ5m1ktRJhVui6JTAaXq5Ph80aTjNzO2PnwVbBx4dq04Sn6MlIWAZgPYEaeqVkIToM8KsKurdGpJ/zMww1fBL918fpsnXorBKsABEtw0SOU9kB9aK8hkvEjp3woCTYGWZ3OJt8B+SaACh/yOUWTa9sbao774MuRkgXH+uJNIvgKwMM+5gOMfd03B+vCmw0R02ffpQneNBB/2jSxD0CNy7QeAD+S0ivCyyBMCEMCmU2RuTA5H4KIS2ZdyXR49YdzZLiUHPO79ci42G/huFYlCZidpo5POu6tOePmx7jAYEpPLNHA9YTMc85ODgbrQi/4ua49CR7/Gh+H05sVdGlZ7Y0tDaFLXpNo7U+sBLkDwEwHv51t0cgarz7zUbRgY5DV6UziJOxrNgOgpa0+8rFKIhsHbtXpZqbb6W1TZHV7NLxHxf/faMVOTI0m34WDWBEsVxULAB111QPZquFnAPxsHRNy54Zz8VmqMYAiBbf237hfhOschlq2RiPf+JEIAHTU1sbBbDOAc5ah6XoF3vMjRnFv2NRisJyzFHztx5u10nbftGuaqS3H2FL5BxG8FBtM1av6Lyi4te/69PEKamL4pJ7VXlcNno8tDaHfINhlMVdIJvuaqu8i3rC+DLYjyOwsZTf2gpbV2gCkc61cCVKpOiwomIJFVptk0akStBi2NIQuQXDAYq6PXUwoVXYFBQvwpMXUs7WxplclaLGQsG2IInhKxaer4E1/JO6CpcUT4CeVgF4gtGMO5iYVn66CM5XZRocsflcJ6IWO+tAggBuWBOw5ecBVsJj6VKuNIldUApbAUM4nEVtOXnAVrNG09bhCjqoELIGcqyAhK1WcuQqmJgmbUZi/pbs95DQqJiWu4sxVsJnFn1YbIUpryAstZxkAcM9Emyb2nLzgKrg6GT4PIJtjFHlUJaAXwsGbjwDQJ9pIuPbZhXAVbDTJCASnc4wm5xsXWMpFnWdMaAutNgF/VfFZuLQkj1oiRlJ6YolK0KIgRYiVFutoYGTU6WwumsKVlrDL/hDXq9a0hYj1xxcDeMCSzGFjzoybKn4LCh6/JO+ZaCNkXutAcoVKYDeMHlYKpd1qF/BzVd9F9cNOwUHu2Dhwq041ASdSkfj7EDyYmwR6A3Xhfaq+ixIcqA/tBXDKYp6pm5luY2gorJrERGL9iVUCWW8f4SY/7qmLEmyIZGhyLSxHFCHz0umqQ61916erJgKMiyU/g/VyUeRgW7Sm248YRV/itTfUHIdgs8PQExD9RGtf8rFSkzB6WBm7eHObkF/A9pMNr6ZG8Uqpvq142mkNUksPJL4EscxhOAPBLi2rtRV9G0JKrD++WCjttjWbO/HQsESWbo9Kyku+Tng+WlrOMhAKJLsANueZkhZgvwl0E9qx8RYv5/mqqptzNWoLQayA9ejJAwVHRhBuVhVd0llqkFPSA4mPQLxaaC6B6wJcBZACMA1jtbHu+pDwKii2XyH8EK1UPIxvMjsB+LJpAQBEDmYq+PKUEe4GxHafpiq66E3LifZoeE9mBA+R+BSWvtUzgl4IX2yLhps/uDsyNCyRpQC+t00jFgSY+K7U49C38jA2mKrXMpk1BFYBKPbCfBQihwHuDtaFu63n7Lp+VgWY2A/gWYdnjwWDqeeMWbPsPbsL/tfDpGzqTzSZY//xaALYCJGpIAIQ3ABxRYgzAE9mq4d/6KitdW3o/RZ9WxsAv/BT9KQQDPgnetIIBvwRPakEA+qiJ51gQE30pBQMjImuROKAEAusYxQcqcqEnzcaJW0dUyo87iTbo5IaQbiZgiPWMSEWpPS4U2c3eQUDhUTL407PTGrBQH7RFNr+HAP8DwQD/4oGZZtAfgFlW1U28vadzqtMmTJllPkLVDNPm/yz8sIAAAAASUVORK5CYII=',
+            ('configuracoes', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAJTklEQVRoge1aa2xT5xl+3u84SbmsdBsdbaFDhSS2YV1LGyDYbhnrpFVcyiSqqIlt2FY62tFmWxnt0HphWn90Y6U3McRWOsAXpqh0a2GVJnVEFB83HaGoZNTHAbRxb8c6DZqExMk5737EWezj7/gcB6ypUh4pUvx+z3t5rOPzvd97DjCKUYxiFJ8hUDmDRxLpO4j4CRC+6MiB8QkzPRMOuPeXq6ayCY63dUwyBiqOgzCuJEdGt3D1T2+qv/njctQlyhEUAAy9clnJYgGAMM7QK5eVoSQAZRQM5iX/F18blOWS3prQPldJOE9AVY75PyAclzowpgO4Zvgj+jKMa+8PeD690rW5SiG3JE+N6dO75iqK+KjJ59aseFWEbyJfLBj8YtjnXS/jR9TUegI9PfSZgKpsjNescsSTaY+uG9dVKePfa/DdeMmpBseXdLytY1KGew6ToFaDORVVtb2xRHohM+ddJS3vHL0WwAMFiQzstixCvvZANtb/wMwUS6QXRlVtr8GcIkGtGe45HG/rmORUh+NLOppMbwPzCkmIIwx+TlFwUNdpNYHDAMaYSKeDPveXiYhlsZmZYsn0SQBTTEuXGBRRFN6k67idQGsAnllYAm0P+dzfdqLDkeComp4NcBtGeJNjYHPY7/l+MU5E1X5NwEMjiQ/AAKg+5HcfsCPaCmBmAvPzTrgW6CXizXakLKd3hDkEmJ83/7zkRBvE1M4GEPwjKEInYJdQMDfk83bYkUM+b4dQMJeAXQD0krMR/DG1s8GeVgQtyVNjMtydAjA134seFrpx0hC0DsC8vDVGNxPFwLwxHPCkSy4cwI592k3kwioCHgQwIT88HwKJFwTzNQy8aHI93V3V5V5VV9djFbuo4JiqPcHAz03mv03OnJu1YMGCAQCIJ1PzDaaHwJgCQXsqMfCbBt/Mf5egzxItySNfyMD1PRi8GITTgnhzk8+7DwBaW1tdZyqvPwTgKyZBTwb9nmesYloK3p5MT1aYNQDj8xyI7w76vH++HCFb2tsrAGBVXV3/5cTZoWpfF8BfTOYeZcDlaZxffUrmYyk4lkhtZ6LlJvObIb9naamFtSRPjekzeoJExrcAUQdwdt+kjwEcIOY/Vohx8VIaiCFEktqbxMhvRYtsU9KbVkztvJWJQiZzRjd4bekFpRoz3N1JxL8FaNGwWGDwf17MhFcy3J2Oqen7So1v6PxjAJk8I3M4pnbeKuNLBTOMeyVrFwWEuaGwxHpmEUmmNhJTHIUNhQw3MnhnTE0952R7GUK2potmc1aDhC8BEZ+UmCeS4ERM1Rxd0tXJ9M+I6UdOuLlg0KPRpPa0PROIqdpSEpwAMNG8ZqFBLrhigrGNSdrfjmfg9UhCK3ppR5PpuwD81GL5fQCvZv/elxEI9FQsoS0oliOS0NYy8DpMN1UAYMLuignGNnlsC7S0sNI/Wfslgx6VrTPE4rC/9k8F9sG+uB3Abfl8HAfx8rDPm8wrPJnyEVMEwDRTZQeD89yzZf13RO1cRDD2yAXxxooznscaGkjavFh2Wg0NpAf93jXEWAnzTQEA2PiazG9nUquHSSyA09CNO8xiASDs8yZZNwIAzuTHx+2RxNE50uLkuTPEWBn0e9dYiQUctJbBgGcrCbHIbCeLs7TBuKeQS2vDd844Z5UjfOeMc8R43GxXBBfEsspNQiwKBjxbrXIMwdGBINNb0e6EN5iZvCZLzycXxB9sc/RX7QJg2od5htO0Tmssw0yLzIfxk80La/rsvL6z4KZeACdybQy67kpWBpRBMIHNjXvBXbQIrs7/yN2XW48ZjgQrou/zjiMynzZZpkSSR6rt3LbvT9UCuCHPSGSOZQmnNdoKjuxP3yJcaDXbWbB0XAMq5ApDPGlbiKCnCnIAe2VcWW7hQmtkf/oW2zzFFnM6manmNQFIp5aUEXtgmlww0fKYqhXchYcQTaTWERA0mS9VYUC611rknuqkE7RsPCIJbS0RnoXkS2HC7p7KrmVWx7uoqv0CwGMFC8xvsxCbSIjBO6phzAbzagB3SbjPhgLedbL4W9rbK8Zmxu8qOCUNwmDGT8IBzwaZr1Tw5XQyANDSfnxCpq//AIAaK44N0lCUOaH6GvOhYDjHCDtBq8ODbIblqJMBgIa66RcE0T0A/lWMJy8U55mxtJhYwL4TtNAgFyx0412J+WK2OXCEJp9bMwYwhxmHnfoA+MAleE4ps7BsTQVfjoUGueDGgGcPGKrJPNFV1VtwJy2G5fM9f++5qqsORA8DkB7XsjgB0Oruqq7ZjfO8/yglR7am/OMhQ20MeCx+khbYmTw6S2e9HflfSj8zbh7JNJKZKZ7QbmMh5oKMSQBATB8ZwngvPG+G9Jhoh0jySDWxcgRAZY656FDe8mFao6/mUDSZjpger1RAYAMwfECIth29GgN6EwE3MIy3QoEZbbJ42WPeweyfY0QTH9YTxEIGzsKlxPN/28pG5IsFiCIhn/UTiKKjlHhbxyRDr+iEqeUj4rszLuMDV794kEDNAIa7HMJBBr00pe9sfGiUWyrWM4vahLbIIDSD6Bs5S58C+J0y4PqVXqHXgvltk2uXwnA3BjxnrWLbzo5ks2kGztPggLzSwm3wwM/8Qs9V3a8WG4znYkt7+9ixveO+C6IfEjC9CDXDwAUC8p4u2s2ks5zisHz64Bh0zIDiX+6v/mcx1g712JcEdBVg277bAicqaZzXbtRr20s3+G68BCbLttAeXE3oL/rkEAAGOSMWCzA97mSu7ei0FPTXtki2qSFkiHkHwM2w6q9Btu9sFOFoADcP5pCMmgCAoQb9tS12OQCHgomIFaE8gvxDwQUQNuhE04IB74qQ3/vyMZ97JoiXENBpCjEr8s6H11vFz67NyssJdIJ4yTGfe2bI7305GPCu0ImmgbABwIUcaq8ilEesHrYXaHFCGkK8TfsqD+Be+RYxjJiqNZuf7BFjpdXMKZbQ7mfCK6bCfhD0e16S8XO3QnLhtaZ6j+Nurixv8fxePTp9APqxXBsD+wRhk4xvMFYTMD/X5oJSfZ+/Rv7Wz2WgbG/iRVVNA+AeobsW8nvMw8ArgrK9mEbggqNZCb5vXclaclG+Vw+LvKZUTl87lE1wKODZB+CNEbi+kfUtC8r6+jAzU/RdbZ4ATbYlG6zrrJwJB2r+6nSLGcUoRjGKUYziM47/AiKJvtKMnPG6AAAAAElFTkSuQmCC',
+            ('configuracoes', True): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAJF0lEQVRoge2ae2xb5RnGf+85bpMS2y2XcmvsphduY4wVaAtjCDYmgSilk2CTNjSYNmCwQjdgre1wyzTW2C1QLmJIaDAuWjcNygbtkCYxKjTKYLRjwBCF0RLbgUI7KmI7aZLa590fcYp9/B37JK01IeX5K3m/9/I8R8fne7/3HJjABCYwgc8RpJnJE5ncWYrcDBzqM+QTQW/vjob/1ixOTRPcub1whBNgG2jb2CKl3yoyZ+Xs4MfN4GU1IymAE9CLxy4WQNtGYpuDpgkGXfz/ia2PptzSK3btCll7WncBLaM2hU8Ftpn8FeYITKswDTlTBqevmj49f6C5BcbifH1Wp7RQWChF/ah7Vnirl5890HqeymdiAUS5Jzkz1GXyj6fzXQi3VZha7IHW84AnvWok3s8drwE5cojgK2sissevBt+3dOf2whEtWngDZaPa8nYsnX8+ke2/ANWquySxIz9dhSsNpdbXoVGzpsKViR356dVGlUS2/4JYOv+82vI2ysYWLbzRub1whF8dvm/peCb3CMjlhqW3BL1TxNrioEtRvgdMcfn0JiPBKCJqTK4q8WwhA7S7VvYgPG4h96s6pypyI3CiIcGjyWj4+350+BIcz/TPB+dlxvmQE3igOxr6cT2fRCb/K4VrxpMfcMA6PRlte7WRY2MBqgLOGl++Zgw6Ig80cir7DI6zhgXOGvfPy8OxPuLZwreBM8dBooSyzhJZmIoE32zknIoE37REFqKsA0rjqHdmmWtd1L0iI0/l/NuozKy0K1yLakaQBMIZrpT9iP7WsfSuVTPC74yDODf3fDqraAd+hOrVwFQX49fUkbstdJoK97hCe1sDweO6jpYBr9x1Bccy+ZsFfuEy/7s1EpzXJVIESGTzZ6tyDdCuqhuGLX1wTWTqbt/q6uD6bN8hkx25SkQuBHpFeKA7EnoBoEs1MJgtvAZ8sTJG4ZZUNHS7V05PwTdlB2aUtLQVCFYnlPNT0eBf9kfIVZt1EsCDp8ne/ckT78l/HYu/uswDtm0f/8sZB2VNMZ6C45ncoyCXuczPJKOhJWMlVv5pXArWN1E9DRjdNz9G5FXB+dMgobVjaSA+41l4prYV9d6mjII7ewtfdhzdQvVDbVgsPam7PfzuGAl9B3QVtXusG1mFFalo6PdjyZ/ozR2rjrwJTK4wO5Ylp65sD/7L7W98SjuOXmJYyzlY7obCE12qVjyTuwt0LY3FAkQEfhfL5O70s73s4zrCKecyW2UNNTBvS0rGYD1MHH0xlsn5uqWHsoWfg1zvx7cSgtwQzxRua+wJsUxuiTj6InBYzaJZg1lwayH4CIip9w0K8lQ8m1tej0hnunCuwk2mNYV/gjwM8vDI3wYIt3b25r9Wr0Y8m1suyFO4HqrlBOtHNJhSe+BbqvbsbH6VIDcYiTvOhamOqX+uXVCJZQubBU5xFdrmOHpZqiP8UqU91pP7iljyODDblWlLMhKcb+q/Yz19i8SyNhh5oXdtj4RWPCFibF48O60nREqpaPhGEb0CGK6NlHNMcYkP8qe7xQK94lhnucUCpDrCL1mO9VXgA9fSqYne3AIjOXPtYRG9IhUN3+glFny0lt2R8EOoLKpdEfNZWq2LakywfGVH2w6vGis72nYgEvOTy7O2yqLuSPghrxqj8HUgaHX2bvbjB6CqJ7hMAwNDwT82rFFsWwdU7cMOfMFvXb8cmzHTqj6MC5n7jpGhRkFds2QQIV0dypEHmFsTBAvVjbuanqIeUMJV/wr9B4bUZ/AluChysO+Mqr0uS3s82ze3UViiN3cscHSlTWpzecIvx4aCY72Fk4u2tdFtF9Q8roEaX1RuaVRHS3JrjU2t502+ptpF29oY6y2c3KhOXcH7OhnXeXiEjRinlnsDbKBmciGXxdO52qdwGfF0LoFwqcu8Z9gqGfdaY22VmX46Qe/TUja3HJUkxosi63fvbLvY63gXSxdSIrrCsPScoPeXrMBmAEuL8xVZKsq5NRVEkt2RYMKU/6rNOumQw/vXeQzsHUTjyUh4tSnWKHh/OhmA2LbdU2XSpFeBY7x86kJ5p3V4eEHXMYe6DwX7MN5O0HhLi2WbZli+OhmA1JxD+qSkFwH/refngV1OQJfUEwuNO0EPDWbBqs7fDeZcS7G0zg9jgO5Z4a0Bp7QAeMNvDPA6peKCsczCypxqLo6HBrPgVDS0AdjkMh82aNs1T9J6uL1j2vu7dwZPU7gWzMc1AETTwNLdO4Pzk7MO7hlLjTIn9/FwU1lDbSmvRPGe/nlYzmaqL8pex9aTxjWNVJV4ZuAUxFkoOtKNOcJHtmO9srKjzXxMbIB4tm8uar2Fa9pRbyhfd7Jgfr0i65PR4L6mvus/n4QHWyZ/FzjasZxnV7VPfXk85L2worfvdMuxLgA+bB0aXlv52x7rPAsaCB55i6/vgqvlQ853SrxuW3o1wjKgssvZoir3Tom2rR0d5Y4VXarWnkx+kYgsA75RUTiPxW9sy75Di86xjuhzrtCCg3Xcqmjbh165G86OPGbTuxgZkE82hIwm3qbC3a128OF6g/FKdH2oBw2WCj8Q5acKc+q4DgN9QNXbxUYz6TKv+vB6+zAGvFcc5sw75oZ21nP62Xv5wwOT2QQ07LuNEE0PETqh0ai3YS+9JiJ7UMPh3D/mBiZR980hQNlnfGIBVGJ+5tq+TkvJSPAP1G5ToxgGfUyFZQjG/lqFht9sePoIW1VYBvoYplHTCDaVOTaEv/OwiOJY11F9KOhDZbUt9uxkNHx5KhK6r7U9eKKoLgaqhvUC8zp7+o/ySt/Z03+UwDyX+V1RXdzaHjwxFQndl4yGL7fFno3KakZ+v6MYxLGu83zZ7pbix2kfsWzhS47qJRi2iEok0vll7jd7InqF18wpkc39UFV+XeWv/KR7Zuhek3/lVmiJPLkyEvTdzTXlK57lmU/n2NjvucwvoNzvwWIpcHalqURp7uroNONXP/uDpn2JF0/ntyIcN65gYWsyEnIPAw8ImvZhmorWDun9xqo+eyC5VKJpgkWMr2qaHtsITROcbA++ADw9jtCny7FNQVM/H0ZVYun8GSIyoyERixI4H3S3h//hd4uZwAQmMIEJTOBzjv8BLpyZvtQMSgkAAAAASUVORK5CYII=',
+            ('expandir', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAD9klEQVRoge2a32tbZRjHv8971tQuhV30YohUFDabosybVGqo80eHboUp1Rlo6Tq2C3e3K/0D9EZBQfHOC0FNo5Ah6uZ+MCxCbY9VB8KwNqGiYqmCMjdsstrT9Xy9KSU9eRPDes77RjmfuzzPk/c8H5L3/HgSICYmJiYmpmWQZgvfunx5Z/LvnftE1G4IEjULCWR9nXsAwHHkBxIMs1Edvo/VHcpZ/OM6vj81tHe1mff8q3DOndsjvvMiBMMAOrbdZTRco/Cdm6u3vXT80buvNypsKJyfnn+akPcgSIbbX2QsKQdDo/2pK/UK6grnvph/RJRcAtAWSWvRcdVRTI882PuzLql0wcLcXEKUvI3/niwAdK37eLdeUvsJ59z5EaG8HwivQOQNAb8N1hPoA/FCYOVXBfjmVjpuFt+HQOFxIU4g6CJyYCzTMxl8zw7dQkIZ0gSzY5nUp7r6nFtak8BJmRB3LNPzcfPt3zKF/ExxgcArW8M8AqBGWPuVJnBXIPTLWKZXK9sKtC31vAbg9+oYiV5drVZYgM5A6M9wWouGbFbWAfxaHRNgl65WK/x/RruHo4Sk5KYXHgCAowN7vxaRyO/IqjH6CZOUvFv6SCl/Vil/Nv9l6VzBXTR692ZU+AO32A/gqc0Acchj5axJ6VbYw4MmpY0Kj2RSsxBc0KSMSRsVFhEmkHwG5Gea9KDH8sXC53PBS2KoGP9KZzPdKwnV+aReWvZ7CXUuSmkre9imtLWTli1pq2dpG9LWL0umpa0LA1XSmsc5QPZ7bc5pkk0PHBvREsLAhrQkD0MnLTi4cZe2bVpG2BQtI1xwFzs8Vs4CGKxJEhdHMqnZMI7TEsIFd7HD88tnoJMFp/zK6pGwHiOtC2/KihyozXLKL3tD40/cXwnreFaFTcsCFoVtyAKWhG3JAhaEbcoCFmZaHiof6mUxmZDOg1HKAjZmWsQhTWoyIcnD2Uz3StQ9WL8swaAsYGOmBXyyGRBcMCkLGB7EiwhJDtscxBv/5WFD8CsAGDd9cLTGHjZKHWH+tfW13F4o0Im+nW3RFXi9rCuq8/uwKgYiu9fuKD0fSlsRMOGWhgF0bwmK/Kir1e5hpeQ0fT5XHSPw8sRM8R5QLomivzXHvuAaAmbybjHy/4gQ6CN5Kjj/oc/zuvq6c6KJmeIUgIfCbM4gC5X28r0n0+m1YKLuScu/iWMArkbaVjR4inJCJws0EB5/OPWTcvAYgKXIWgufZRLPjg70TNcraHhZGu1PXVnz2u+j8HUA10JvLzxuAMg5ivuODqTONCpsetb75vmF9q5d7PXp36kU2msWsvDnUhAeRH4rJ5a/O5lO34j8eDExMTExMeHyD+tWr5AvCTrZAAAAAElFTkSuQmCC',
+            ('recolher', False): 'iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAABmJLR0QA/wD/AP+gvaeTAAAD/klEQVRoge2awWscVRzHv7837azpBnrIoUhZqdCaDUq9bCQOsbamqI1UqdqFhDRiD/bWk/4BelFQaPHmQWi7WQsjora2lWIQYjJGLQjFmF0iKi5RUGqL2e02k+b9PIhld/J2Xdp588Ywn9v83m/e+32YmTdv3w6QkJCQkJAQG6jTxHcuXdqUvrFpJ5HYAoK9piMCra7ydgCwLPqBGRxmoSqkxPIGYVX+uIbvjw7vWO7knP8ULnhz20lar4JwAEDXHVeph6tMfOLm8l2vvbjn3mvtEtsKF6fnn2XQKRDS4danjUVhYXh0IHu5VUJL4cIX87tJ0EUAG7WUpo8rluDcyMN9P6sahSrozs3ZJOhd/P9kAaBnVeJkq0blFS548yPE9F4gXAfRcQJ/G8xnoB+MVwI9v0nAN7dTcadICYLA48Q4jKAL0d4xp3cyeM4GVUfENKwI5sec7Ceq/IJXXqHApMwgb8zp/ajz8m8btzhTWmDgjeYwPw9gjbDylmZgWyD0y5jTp5SNAxsXe98C8HtjjBl9qlylMAHdgdCf4ZSmh3yeVgH82hgjYLMqVym8nlE+w3GAmakwvfAQABwa3PE1EYWycovlFXa9Slfxy/I5IeSsEHK26JU/ZOaOl8HtiJ2w61W6fK6dBWNfQ/iZ015pIIz+YyV8SxYY0jVGbITbyhIujDjZ2TDGiYWw61W6fFk9A+WV5Sm5tHxw3Uxat2SJ9q5t5SlZ9YfHn3iwFtZ4RoWjlgUMCpuQBQwJm5IFDAiblAUiFmZm8lH7QC2LSZu6n9QpC0QsfNorDQRWUP8yaVN6f97J1HXXYPy1FDWRCo842VkQLiiahnyunXW9ivZt4EiFiYhtpJ8D82eK5iGfq5+6n88FNx9CJfJbOu9k6rboflotTbt8W5zTKW3kGTYpbWzSMiVtdJY2IW38tRS1tHFhoEFasXEO0C4/Zbnrbk8r72TqNqX3QyXN2Lcu97TaSodErISBBunmFdnHYe1pxXIjPu9k6sz8lI6N+FgKA/8sQwF8BQDjIfYbu1taNy2E+a/mY7rbddnSX84d0RM4XlIltfh/WJQCkS0rW8svh1KWBia88gEAmaYg0Y+qXOUzLAS9z5Jfaowx8PrETOk+MF0kwbK5jfuDfRDYKXol7d+IMNDPzEeDqxKWfF6V33L1MjFTmgLwSJjFRchCLVW9/0gutxJsaDlpyZt4AcAVrWXpwRdMh1WyQBvh8UezPwkLjwFY1FZa+Cwx4+DoYO90q4S2r6XRgezlFT/1ABMfA3A19PLC4zqAgiV456HB7Jl2iR3/Ann7/EKqZzP3SZb3CIHUmo4MfFwKhg+i36r20ndHcrnr2sdLSEhISEgIl78BwOSwLJsu6esAAAAASUVORK5CYII=',
+        }
+        icon = QIcon()
+        dados = desenhos.get(cache_key) or desenhos.get((chave, False))
+        if dados:
+            origem = QPixmap()
+            if origem.loadFromData(base64.b64decode(dados), "PNG"):
+                for escala in (1, 2, 3):
+                    pm = origem.scaled(20 * escala, 20 * escala, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                    pm.setDevicePixelRatio(escala)
+                    icon.addPixmap(pm)
+        if icon.isNull() and chave in self._sidebar_icones:
+            nome, _ = self._sidebar_icones[chave]
+            icon = criar_icone(nome, tema="futurista", papel="acao")
+        cache[cache_key] = icon
+        return icon
 
     # PERFIL CANDIDATO M04: estrutura visual, sem vinculo academico nesta fase.
     # O brasao principal permanece ausente ate existir meritacao global validada.
@@ -98270,101 +100640,319 @@ class SistemaEstudos(QMainWindow):
             pagina = QWidget()
             pagina.setObjectName("perfilCandidatoPagina")
             raiz = QVBoxLayout(pagina)
-            raiz.setContentsMargins(30, 25, 30, 25)
-            raiz.setSpacing(15)
-            linha_titulo = QHBoxLayout()
+            raiz.setContentsMargins(16, 10, 16, 12)
+            raiz.setSpacing(10)
+
+            topo = QFrame()
+            topo.setObjectName("perfilCandidatoPainel")
+            linha_titulo = QHBoxLayout(topo)
+            linha_titulo.setContentsMargins(14, 7, 14, 7)
+            titulos = QVBoxLayout()
+            titulos.setSpacing(3)
+            trilha = QLabel("IDENTIDADE  /  TRAJETÓRIA PESSOAL")
+            trilha.setObjectName("perfilCandidatoChamada")
+            titulos.addWidget(trilha)
             titulo = QLabel("Perfil do Candidato")
             titulo.setObjectName("perfilCandidatoTitulo")
-            linha_titulo.addWidget(titulo, 1)
-            voltar = QPushButton("Voltar ao Início")
+            titulos.addWidget(titulo)
+            subtitulo = QLabel("Sua trajetória de mérito e estudo, independente do concurso ativo.")
+            subtitulo.setObjectName("perfilCandidatoSubtitulo")
+            subtitulo.setWordWrap(True)
+            titulos.addWidget(subtitulo)
+            linha_titulo.addLayout(titulos, 1)
+            nav_merito = QPushButton("Mérito e Brasões")
+            nav_ranking = QPushButton("Ranking Pessoal")
+            grupo = QButtonGroup(pagina)
+            grupo.setExclusive(True)
+            for botao in (nav_merito, nav_ranking):
+                botao.setObjectName("perfilCandidatoAba")
+                botao.setCheckable(True)
+                botao.setCursor(Qt.PointingHandCursor)
+                grupo.addButton(botao)
+                linha_titulo.addWidget(botao)
+            nav_merito.setChecked(True)
+            voltar = QPushButton("←  Voltar ao início")
             voltar.setObjectName("perfilCandidatoVoltar")
             voltar.setCursor(Qt.PointingHandCursor)
             voltar.clicked.connect(self.abrir_portal_inicio)
             linha_titulo.addWidget(voltar)
-            raiz.addLayout(linha_titulo)
+            raiz.addWidget(topo)
+
+            rolagem = QScrollArea()
+            rolagem.setObjectName("perfilCandidatoScroll")
+            rolagem.setWidgetResizable(True)
+            rolagem.setFrameShape(QFrame.NoFrame)
+            rolagem.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            conteudo = QWidget()
+            conteudo.setObjectName("perfilCandidatoConteudo")
+            corpo = QVBoxLayout(conteudo)
+            corpo.setContentsMargins(0, 0, 0, 0)
+            corpo.setSpacing(6)
 
             painel = QFrame()
-            painel.setObjectName("perfilCandidatoPainel")
+            painel.setObjectName("perfilCandidatoHero")
             cabecalho = QHBoxLayout(painel)
-            cabecalho.setContentsMargins(24, 18, 24, 18)
-            cabecalho.setSpacing(20)
+            cabecalho.setContentsMargins(20, 7, 20, 7)
+            cabecalho.setSpacing(24)
+            coluna_brasao = QVBoxLayout()
+            coluna_brasao.setSpacing(2)
             icone = QLabel("◇")
             icone.setObjectName("perfilCandidatoBrasao")
-            icone.setFixedSize(122, 122)
+            icone.setFixedSize(220, 137)
             icone.setAlignment(Qt.AlignCenter)
-            icone.setToolTip("Brasao de merito: aguardando apuracao do historico global")
-            icone.setAccessibleName("Brasao de merito ainda nao atribuido")
-            cabecalho.addWidget(icone)
+            icone.setToolTip("Brasão de mérito: aguardando apuração do histórico global")
+            icone.setAccessibleName("Brasão de mérito ainda não atribuído")
+            coluna_brasao.addWidget(icone, 0, Qt.AlignHCenter)
+            nota_brasao = QLabel("BRASÃO ATUAL")
+            nota_brasao.setObjectName("perfilCandidatoChamada")
+            nota_brasao.setAlignment(Qt.AlignCenter)
+            coluna_brasao.addWidget(nota_brasao)
+            cabecalho.addLayout(coluna_brasao)
             self._perfil_m04_icone_atual = icone
 
             identidade = QVBoxLayout()
-            identidade.setSpacing(8)
+            identidade.setSpacing(6)
+            identidade.addStretch()
             legenda = QLabel("IDENTIDADE DO CANDIDATO")
             legenda.setObjectName("perfilCandidatoChamada")
             identidade.addWidget(legenda)
             nome = QLineEdit(self._perfil_m04_nome_atual())
             nome.setObjectName("perfilCandidatoNome")
             nome.setMaxLength(60)
-            nome.setPlaceholderText("Nome de exibicao")
-            nome.setToolTip("Nome para exibir no perfil; nao altera concursos")
+            nome.setPlaceholderText("Nome de exibição")
+            nome.setAccessibleName("Nome de exibição do candidato")
+            nome.setToolTip("Nome para exibir no perfil; não altera concursos")
             nome.editingFinished.connect(self._perfil_m04_salvar_nome)
             self._perfil_m04_campo_nome = nome
-            identidade.addWidget(nome)
-            estado = QLabel("Brasao e saldo: aguardando validacao do historico global")
+            linha_nome = QHBoxLayout()
+            linha_nome.setSpacing(8)
+            linha_nome.addWidget(nome, 1)
+            editar = QPushButton("Editar nome")
+            editar.setObjectName("perfilCandidatoEditar")
+            editar.setCursor(Qt.PointingHandCursor)
+            editar.setAccessibleName("Editar nome de exibição")
+            editar.clicked.connect(lambda: (nome.setFocus(Qt.OtherFocusReason), nome.selectAll()))
+            linha_nome.addWidget(editar)
+            identidade.addLayout(linha_nome)
+            identidade.addSpacing(5)
+            titulo_brasao = QLabel("Aguardando apuração")
+            titulo_brasao.setObjectName("perfilCandidatoTituloBrasao")
+            titulo_brasao.setWordWrap(True)
+            self._perfil_m1_titulo_brasao = titulo_brasao
+            linha_brasao = QHBoxLayout()
+            linha_brasao.setSpacing(8)
+            filete = QFrame()
+            filete.setObjectName("perfilCandidatoFilete")
+            filete.setFixedSize(3, 24)
+            linha_brasao.addWidget(filete, 0, Qt.AlignVCenter)
+            linha_brasao.addWidget(titulo_brasao, 1)
+            identidade.addLayout(linha_brasao)
+            self._perfil_r1_filete = filete
+            estado = QLabel("Brasão e saldo: aguardando validação do histórico global")
             estado.setObjectName("perfilCandidatoSubtitulo")
             estado.setWordWrap(True)
             identidade.addWidget(estado)
             self._perfil_m04_estado = estado
+            identidade.addStretch()
             cabecalho.addLayout(identidade, 1)
-            raiz.addWidget(painel)
+            corpo.addWidget(painel)
 
-            # Indicadores ficam abaixo do cabeçalho, nunca sob a insígnia.
+            secao = QLabel("Mérito e conquistas")
+            secao.setObjectName("perfilCandidatoSecao")
+            corpo.addWidget(secao)
+            indicadores = QHBoxLayout()
+            indicadores.setSpacing(8)
+            self._perfil_r1_icones = {}
+            for nome_metrica, atributo, cor in (
+                ("Saldo líquido de mérito", "_perfil_m05_dados_global", "cyan"),
+                ("Recorde histórico", "_perfil_m1_recorde", "gold"),
+                ("Brasões conquistados", "_perfil_m1_conquistas", "mint"),
+            ):
+                card = QFrame()
+                card.setObjectName("perfilCandidatoMetrica")
+                moldura = QHBoxLayout(card)
+                moldura.setContentsMargins(14, 10, 14, 10)
+                moldura.setSpacing(8)
+                coluna = QVBoxLayout()
+                coluna.setSpacing(4)
+                moldura.addLayout(coluna, 1)
+                simbolo = QLabel()
+                simbolo.setFixedSize(42, 42)
+                simbolo.setAlignment(Qt.AlignCenter)
+                simbolo.setObjectName("perfilCandidatoSimbolo")
+                simbolo.setProperty("perfilM1Tom", cor)
+                self._perfil_r1_icones[cor] = simbolo
+                moldura.addWidget(simbolo, 0, Qt.AlignVCenter)
+                rotulo = QLabel(nome_metrica)
+                rotulo.setObjectName("perfilCandidatoSubtitulo")
+                rotulo.setWordWrap(True)
+                coluna.addWidget(rotulo)
+                valor = QLabel("—")
+                valor.setProperty("perfilM1Tom", cor)
+                valor.setObjectName("perfilCandidatoValor")
+                valor.setAccessibleName(nome_metrica)
+                coluna.addWidget(valor)
+                setattr(self, atributo, valor)
+                indicadores.addWidget(card, 1)
+            corpo.addLayout(indicadores)
+
+            composicao = QFrame()
+            composicao.setObjectName("perfilCandidatoComposicao")
+            comp = QVBoxLayout(composicao)
+            comp.setContentsMargins(14, 6, 14, 6)
+            comp.setSpacing(5)
+            linha_comp = QHBoxLayout()
+            titulo_comp = QLabel("Composição do mérito")
+            titulo_comp.setObjectName("perfilCandidatoSecao")
+            linha_comp.addWidget(titulo_comp)
+            origem_comp = QLabel("TODOS OS CONCURSOS")
+            origem_comp.setObjectName("perfilCandidatoChamada")
+            origem_comp.setToolTip("Histórico global auditado, independente do concurso ativo")
+            linha_comp.addStretch(1)
+            linha_comp.addWidget(origem_comp)
+            comp.addLayout(linha_comp)
+            valores = QHBoxLayout()
+            valores.setSpacing(12)
+            self._perfil_m2_composicao = {}
+            for chave, rotulo, explicacao in (
+                ("respondidas", "Respondidas", "Acertos + erros elegíveis ao mérito global"),
+                ("acertos", "Créditos por acertos", "+1 ponto por acerto"),
+                ("erros", "Débitos por erros", "−1 ponto por erro"),
+                ("pulos", "Puladas · sem débito", "Questões puladas valem zero ponto"),
+            ):
+                if valores.count():
+                    separador = QFrame()
+                    separador.setObjectName("perfilCandidatoSeparadorComposicao")
+                    separador.setFixedWidth(1)
+                    valores.addWidget(separador)
+                coluna_comp = QVBoxLayout()
+                coluna_comp.setSpacing(2)
+                legenda_comp = QLabel(rotulo)
+                legenda_comp.setObjectName("perfilCandidatoSubtitulo")
+                legenda_comp.setWordWrap(True)
+                valor_comp = QLabel("—")
+                valor_comp.setObjectName("perfilCandidatoValorComposicao")
+                valor_comp.setProperty("tomComposicao", chave)
+                valor_comp.setAccessibleName(rotulo)
+                valor_comp.setToolTip(explicacao)
+                coluna_comp.addWidget(legenda_comp)
+                coluna_comp.addWidget(valor_comp)
+                valores.addLayout(coluna_comp, 1)
+                self._perfil_m2_composicao[chave] = valor_comp
+            comp.addLayout(valores)
+            composicao.setToolTip("Saldo líquido = acertos − erros. Escopo: todos os concursos; simulados não concluídos ficam retidos.")
+            corpo.addWidget(composicao)
+
             faixa_merito = QFrame()
             faixa_merito.setObjectName("perfilCandidatoFaixaMeritoM05")
-            faixa_layout = QVBoxLayout(faixa_merito)
-            faixa_layout.setSpacing(7)
-            dados_global = QLabel("Saldo global: ainda não apurado")
-            dados_global.setObjectName("perfilCandidatoDadosM05")
-            self._perfil_m05_dados_global = dados_global
-            faixa_layout.addWidget(dados_global)
-            proximo = QLabel("Próximo marco: aguardando apuração")
+            marco_layout = QHBoxLayout(faixa_merito)
+            marco_layout.setContentsMargins(16, 8, 16, 8)
+            marco_layout.setSpacing(14)
+            mini = QLabel()
+            mini.setFixedSize(92, 80)
+            mini.setAlignment(Qt.AlignCenter)
+            mini.setObjectName("perfilCandidatoMiniBrasao")
+            mini.setToolTip("Prévia do próximo brasão; ainda não conquistado")
+            mini.setAccessibleName("Prévia de brasão ainda não conquistado")
+            self._perfil_r1_mini = mini
+            mini.hide()
+            marco_layout.addWidget(mini)
+            faixa_layout = QVBoxLayout()
+            faixa_layout.setSpacing(5)
+            marco_layout.addLayout(faixa_layout, 1)
+            legenda_marco = QLabel("PRÓXIMO MARCO")
+            legenda_marco.setObjectName("perfilCandidatoChamada")
+            linha_estado = QHBoxLayout()
+            linha_estado.addWidget(legenda_marco, 1)
+            bloqueado = QLabel("A CONQUISTAR")
+            bloqueado.setObjectName("perfilCandidatoBloqueado")
+            bloqueado.hide()
+            self._perfil_r1_bloqueado = bloqueado
+            linha_estado.addWidget(bloqueado)
+            faixa_layout.addLayout(linha_estado)
+            linha = QHBoxLayout()
+            proximo = QLabel("Aguardando apuração")
             proximo.setObjectName("perfilCandidatoProximoM05")
+            proximo.setWordWrap(True)
             self._perfil_m05_proximo_marco = proximo
-            faixa_layout.addWidget(proximo)
+            linha.addWidget(proximo, 1)
+            meta = QLabel("—")
+            meta.setObjectName("perfilCandidatoMeta")
+            self._perfil_m1_meta = meta
+            linha.addWidget(meta)
+            faixa_layout.addLayout(linha)
             barra = QProgressBar()
             barra.setObjectName("perfilCandidatoProgressoM05")
             barra.setRange(0, 100)
             barra.setTextVisible(False)
-            barra.setFixedHeight(9)
+            barra.setFixedHeight(10)
             barra.hide()
+            barra.setAccessibleName("Progresso rumo ao próximo marco")
             self._perfil_m05_barra_progresso = barra
-            faixa_layout.addWidget(barra)
-            raiz.addWidget(faixa_merito)
+            linha_progresso = QHBoxLayout()
+            linha_progresso.setSpacing(10)
+            linha_progresso.addWidget(barra, 1)
+            pct = QLabel("")
+            pct.setObjectName("perfilCandidatoPct")
+            pct.setAccessibleName("Percentual de progresso do próximo marco")
+            pct.hide()
+            self._perfil_r1_pct = pct
+            linha_progresso.addWidget(pct)
+            faixa_layout.addLayout(linha_progresso)
+            faltam = QLabel("Histórico ainda não apurado")
+            faltam.setObjectName("perfilCandidatoSubtitulo")
+            faltam.setWordWrap(True)
+            self._perfil_m1_faltam = faltam
+            faixa_layout.addWidget(faltam)
+            corpo.addWidget(faixa_merito)
 
-            botoes = QHBoxLayout()
+            catalogo = QFrame()
+            catalogo.setObjectName("perfilCandidatoGaleria")
+            botoes = QHBoxLayout(catalogo)
+            botoes.setContentsMargins(16, 12, 16, 12)
             botoes.setSpacing(12)
-            ver = QPushButton("Ver catálogo de brasões")
+            texto_catalogo = QVBoxLayout()
+            texto_catalogo.setSpacing(4)
+            nome_catalogo = QLabel("Galeria de brasões")
+            nome_catalogo.setObjectName("perfilCandidatoSecao")
+            texto_catalogo.addWidget(nome_catalogo)
+            informativo = QLabel("Conheça as 12 conquistas e seus requisitos oficiais.")
+            informativo.setObjectName("perfilCandidatoSubtitulo")
+            informativo.setWordWrap(True)
+            texto_catalogo.addWidget(informativo)
+            botoes.addLayout(texto_catalogo, 1)
+            ver = QPushButton("Ver catálogo de brasões  →")
             ver.setObjectName("perfilCandidatoCatalogo")
             ver.setCursor(Qt.PointingHandCursor)
             ver.clicked.connect(self._perfil_m04_abrir_catalogo)
             botoes.addWidget(ver)
-            botoes.addStretch(1)
-            raiz.addLayout(botoes)
-            informativo = QLabel(
-                "O catálogo apresenta as 12 conquistas e seus requisitos. "
-                "Nenhum marco será considerado desbloqueado antes da auditoria acadêmica."
-            )
-            informativo.setObjectName("perfilCandidatoSubtitulo")
-            informativo.setWordWrap(True)
-            raiz.addWidget(informativo)
-            raiz.addStretch(1)
+            corpo.addWidget(catalogo)
+            corpo.addStretch(1)
+            rolagem.setWidget(conteudo)
+            pilha_perfil = QStackedWidget(pagina)
+            pilha_perfil.addWidget(rolagem)
+            raiz.addWidget(pilha_perfil, 1)
+            self._perfil_ranking_pagina = None
+
+            def abrir_ranking():
+                if self._perfil_ranking_pagina is None:
+                    from caminhos import CAMINHO_BANCO
+                    from ui.ranking_pessoal_v1 import RankingPessoal
+                    ranking = RankingPessoal(CAMINHO_BANCO, pilha_perfil)
+                    ranking.aplicar_tema(normalizar_tema(getattr(self, "tema_atual", "claro")))
+                    self._perfil_ranking_pagina = ranking
+                    pilha_perfil.addWidget(ranking)
+                pilha_perfil.setCurrentWidget(self._perfil_ranking_pagina)
+
+            nav_merito.clicked.connect(lambda: pilha_perfil.setCurrentWidget(rolagem))
+            nav_ranking.clicked.connect(abrir_ranking)
 
             self.tela_perfil_candidato = pagina
             self.telas.addWidget(pagina)
         self._perfil_m04_campo_nome.setText(self._perfil_m04_nome_atual())
-        self._perfil_m05_atualizar_painel()
-        self._estilizar_perfil_candidato()
-        self.telas.setCurrentWidget(pagina)
+        self._p1_step("atualizar_merito", self._perfil_m05_atualizar_painel)
+        self._p1_step("tema_perfil", self._estilizar_perfil_candidato)
+        self._p1_stack(pagina)
 
     # MÉRITO M08 — fonte única para Perfil, catálogo e Bateria de Questões.
     # O adaptador acadêmico real ainda não está conectado (banco.py pendente).
@@ -98535,49 +101123,149 @@ class SistemaEstudos(QMainWindow):
     def _perfil_m05_visao_atual(self):
         return self._m08_estado_atual().visao
 
+    def _perfil_r1_arte_integrada(self, marco, tamanho, previa=False):
+        chave = (int(marco), tamanho, bool(previa))
+        cache = getattr(self, "_perfil_r1_cache", None)
+        if cache is None:
+            cache = {}
+            self._perfil_r1_cache = cache
+        if chave in cache:
+            return cache[chave]
+        original = self._perfil_m04_pixmap(marco, tamanho)
+        # Feather somente na cópia de apresentação, sem tocar a arte oficial.
+        imagem = QPixmap(original.size())
+        imagem.fill(Qt.transparent)
+        p = QPainter(imagem)
+        p.setOpacity(0.68 if previa else 1.0)
+        p.drawPixmap(0, 0, original)
+        p.setOpacity(1.0)
+        p.setCompositionMode(QPainter.CompositionMode_DestinationIn)
+        for x, y in ((imagem.width(), 0), (0, imagem.height())):
+            grad = QLinearGradient(0, 0, x, y)
+            for pos, alpha in ((0.0, 0), (0.25, 255), (0.75, 255), (1.0, 0)):
+                grad.setColorAt(pos, QColor(255, 255, 255, alpha))
+            p.fillRect(imagem.rect(), QBrush(grad))
+        p.end()
+        cache[chave] = imagem
+        return imagem
+
+    def _perfil_r1_icone_metrica(self, tipo, cor):
+        imagem = QPixmap(28, 28)
+        imagem.fill(Qt.transparent)
+        p = QPainter(imagem)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor(cor), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        p.setPen(pen)
+        if tipo == "cyan":
+            p.drawEllipse(QRectF(4, 4, 20, 20))
+            p.drawEllipse(QRectF(9, 9, 10, 10))
+            p.drawLine(QPointF(14, 12), QPointF(14, 16))
+        elif tipo == "gold":
+            p.drawLine(QPointF(4, 22), QPointF(4, 5))
+            p.drawLine(QPointF(4, 22), QPointF(24, 22))
+            path = QPainterPath(QPointF(7, 18))
+            path.lineTo(12, 12); path.lineTo(16, 15); path.lineTo(23, 7)
+            p.drawPath(path)
+            p.drawLine(QPointF(18, 7), QPointF(23, 7))
+            p.drawLine(QPointF(23, 7), QPointF(23, 12))
+        else:
+            path = QPainterPath(QPointF(14, 3))
+            path.lineTo(23, 7); path.lineTo(22, 15)
+            path.quadTo(20, 21, 14, 25); path.quadTo(8, 21, 6, 15)
+            path.lineTo(5, 7); path.closeSubpath()
+            p.drawPath(path)
+            p.drawLine(QPointF(10, 14), QPointF(13, 17))
+            p.drawLine(QPointF(13, 17), QPointF(19, 10))
+        p.end()
+        return imagem
+
     def _perfil_m05_atualizar_painel(self):
         if not hasattr(self, "_perfil_m04_icone_atual"):
             return
         visao = self._perfil_m05_visao_atual()
         icone = self._perfil_m04_icone_atual
-        progresso = getattr(self, "_perfil_m05_barra_progresso", None)
-        dados = getattr(self, "_perfil_m05_dados_global", None)
-        seguinte = getattr(self, "_perfil_m05_proximo_marco", None)
+        progresso = self._perfil_m05_barra_progresso
+        dados = self._perfil_m05_dados_global
+        seguinte = self._perfil_m05_proximo_marco
+        recorde = self._perfil_m1_recorde
+        conquistas = self._perfil_m1_conquistas
+        titulo_brasao = self._perfil_m1_titulo_brasao
+        meta = self._perfil_m1_meta
+        faltam = self._perfil_m1_faltam
+        mini = self._perfil_r1_mini
+        pct = self._perfil_r1_pct
+        bloqueado = self._perfil_r1_bloqueado
+        mini.clear()
+        mini.hide()
+        pct.clear()
+        pct.hide()
+        bloqueado.hide()
+        self._perfil_r1_filete.setVisible(bool(visao.apurado and visao.brasao_atual))
+        # Contadores na mesma projeção imutável que fornece saldo e brasões.
+        # Sem SQL, cache independente ou recomposição por concurso.
+        comp = self._perfil_m2_composicao
+        for campo in comp.values():
+            campo.setText("—")
+        if visao.apurado:
+            a = getattr(visao, "acertos", None)
+            e = getattr(visao, "erros", None)
+            p = getattr(visao, "pulos", None)
+            t = getattr(visao, "tentativas_contabilizadas", None)
+            if (all(type(x) is int and x >= 0 for x in (a, e, p, t))
+                    and a - e == visao.saldo and a + e + p == t):
+                comp["respondidas"].setText(f"{a+e:,}".replace(",", "."))
+                comp["acertos"].setText(f"+{a:,}".replace(",", "."))
+                comp["erros"].setText((f"−{e:,}" if e else "0").replace(",", "."))
+                comp["pulos"].setText(f"{p:,}".replace(",", "."))
         if not visao.apurado:
             icone.clear()
             icone.setText("◇")
             icone.setToolTip("Brasão ainda não atribuído: aguardando histórico global auditado")
             icone.setAccessibleName("Brasão de mérito ainda não atribuído")
+            titulo_brasao.setText("Aguardando apuração")
             self._perfil_m04_estado.setText("Mérito global: aguardando apuração do histórico completo")
-            if dados is not None:
-                dados.setText("Saldo global: ainda não apurado")
-            if seguinte is not None:
-                seguinte.setText("Próximo marco: aguardando apuração")
-            if progresso is not None:
-                progresso.setVisible(False)
+            dados.setText("—")
+            recorde.setText("—")
+            conquistas.setText("—")
+            seguinte.setText("Aguardando apuração")
+            meta.setText("—")
+            faltam.setText("Histórico ainda não apurado")
+            progresso.setValue(0)
+            progresso.hide()
             return
         if visao.brasao_atual:
             icone.setText("")
-            icone.setPixmap(self._perfil_m04_pixmap(visao.brasao_atual, 116))
+            icone.setPixmap(self._perfil_r1_arte_integrada(visao.brasao_atual, 137))
             icone.setToolTip("Brasão de mérito conquistado")
             icone.setAccessibleName("Brasão conquistado do candidato")
+            titulo_brasao.setText(_PERFIL_NOMES_M04[visao.brasao_atual])
         else:
             icone.clear()
             icone.setText("◇")
             icone.setToolTip("Nenhum brasão conquistado até o momento")
+            icone.setAccessibleName("Nenhum brasão conquistado")
+            titulo_brasao.setText("Nenhum brasão conquistado")
         self._perfil_m04_estado.setText("Mérito baseado no histórico acadêmico global auditado")
-        if dados is not None:
-            dados.setText("Saldo global: {:+,}   |   Recorde: {:+,}".format(
-                visao.saldo, visao.recorde).replace(",", "."))
-        if seguinte is not None:
-            if visao.proximo_marco is None:
-                seguinte.setText("Todos os 12 brasões conquistados")
-            else:
-                seguinte.setText("Próximo marco: +{:,.0f}   •   Faltam {:,} pontos".format(
-                    visao.proximo_marco, visao.faltam).replace(",", "."))
-        if progresso is not None:
-            progresso.setVisible(visao.proximo_marco is not None)
+        dados.setText("{:+,}".format(visao.saldo).replace(",", "."))
+        recorde.setText("{:+,}".format(visao.recorde).replace(",", "."))
+        quantidade = sum(c.estado == "conquistado" for c in visao.cartoes)
+        conquistas.setText(f"{quantidade} / 12")
+        if visao.proximo_marco is None:
+            seguinte.setText("Todos os 12 brasões conquistados")
+            meta.setText("")
+            faltam.setText("Todos os marcos de mérito alcançados.")
+            progresso.hide()
+        else:
+            seguinte.setText(_PERFIL_NOMES_M04[visao.proximo_marco])
+            meta.setText("+{:,.0f} pontos".format(visao.proximo_marco).replace(",", "."))
+            faltam.setText("Faltam {:,} pontos para a próxima conquista".format(visao.faltam).replace(",", "."))
             progresso.setValue(int(round(visao.progresso_pct or 0)))
+            progresso.show()
+            mini.setPixmap(self._perfil_r1_arte_integrada(visao.proximo_marco, 80, True))
+            mini.show()
+            bloqueado.show()
+            pct.setText(f"{progresso.value()}%")
+            pct.show()
 
     def _perfil_m04_abrir_catalogo(self):
         janela = QDialog(self)
@@ -98684,39 +101372,120 @@ class SistemaEstudos(QMainWindow):
         if getattr(self, "_perfil_candidato_tema", None) == tema:
             return
         if tema == "claro":
-            fundo, cartao, borda = "#F4F7FB", "#FFFFFF", "#C9D7E6"
-            texto, secundario, acento = "#14283D", "#52667A", "#176D9D"
+            fundo, cartao, campo, borda = "#F4F7FA", "#FFFFFF", "#EEF3F7", "#C7D5DF"
+            texto, secundario, acento = "#183040", "#526B7B", "#137B95"
+            ouro, menta, hover = "#8F651E", "#16776A", "#E3F0F5"
         elif tema == "futurista":
-            fundo, cartao, borda = "transparent", "rgba(7,22,44,0.91)", "#2C7799"
-            texto, secundario, acento = "#E8F5FC", "#A8C5D8", "#6DDDF4"
+            fundo, cartao, campo, borda = "#0B1521", "#132633", "#0E1D2A", "#294858"
+            texto, secundario, acento = "#E8F0F5", "#A4B9C8", "#70C8DB"
+            ouro, menta, hover = "#E4C58E", "#97DCC8", "#19394A"
         else:
-            fundo, cartao, borda = "#111925", "#1B2837", "#38516B"
-            texto, secundario, acento = "#EAF3FA", "#ACBECD", "#72CBE9"
+            fundo, cartao, campo, borda = "#15191E", "#20262E", "#192028", "#3B4651"
+            texto, secundario, acento = "#EDF2F5", "#AEBBC5", "#8FCDE0"
+            ouro, menta, hover = "#E6C995", "#9AD9CA", "#293D46"
+        coral = "#A83D42" if tema == "claro" else "#F1A39E"
+        for chave, cor in (("cyan", acento), ("gold", ouro), ("mint", menta)):
+            self._perfil_r1_icones[chave].setPixmap(self._perfil_r1_icone_metrica(chave, cor))
         pagina.setStyleSheet(f"""
-            QWidget#perfilCandidatoPagina {{ background: {fundo}; }}
-            QLabel#perfilCandidatoTitulo {{ color: {texto}; font-size: 21pt; font-weight: 700; }}
-            QFrame#perfilCandidatoPainel {{ background: {cartao}; border: 1px solid {borda}; border-radius: 14px; }}
-            QLabel#perfilCandidatoBrasao {{ color: {acento}; background: transparent; font-size: 32pt; border: none; }}
-            QLabel#perfilCandidatoChamada {{ color: {acento}; font-weight: 700; font-size: 10pt; background: transparent; }}
-            QLabel#perfilCandidatoSubtitulo {{ color: {secundario}; font-size: 10pt; background: transparent; }}
-            QFrame#perfilCandidatoFaixaMeritoM05 {{ background: {cartao}; border: 1px solid {borda}; border-radius: 10px; }}
-            QLabel#perfilCandidatoDadosM05, QLabel#perfilCandidatoProximoM05 {{ color: {texto}; background: transparent; border: none; font-size: 10pt; }}
-            QProgressBar#perfilCandidatoProgressoM05 {{ border: none; border-radius: 4px; background: {borda}; }}
-            QProgressBar#perfilCandidatoProgressoM05::chunk {{ border-radius: 4px; background: {acento}; }}
-            QLineEdit#perfilCandidatoNome {{ color: {texto}; background: {cartao}; border: 1px solid {borda}; border-radius: 8px; font-size: 15pt; font-weight: 700; padding: 5px 12px; }}
-            QPushButton#perfilCandidatoVoltar, QPushButton#perfilCandidatoCatalogo {{ color: {texto}; background: {cartao}; border: 1px solid {borda}; border-radius: 9px; padding: 9px 14px; }}
-            QPushButton#perfilCandidatoCatalogo:hover, QPushButton#perfilCandidatoVoltar:hover {{ border-color: {acento}; }}
+            QWidget#perfilCandidatoPagina, QWidget#perfilCandidatoConteudo {{ background: {fundo}; }}
+            QScrollArea#perfilCandidatoScroll {{ background: {fundo}; border: none; }}
+            QWidget#perfilCandidatoPagina QLabel {{ color: {texto}; background: transparent; border: none; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoTitulo {{ font-size: 20pt; font-weight: 700; }}
+            QFrame#perfilCandidatoPainel, QFrame#perfilCandidatoFaixaMeritoM05, QFrame#perfilCandidatoMetrica {{
+                background: {cartao}; border: 1px solid {borda}; border-radius: 10px;
+            }}
+            QFrame#perfilCandidatoComposicao {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {cartao},stop:1 {campo});
+                border:1px solid {borda}; border-radius:10px;
+            }}
+            QFrame#perfilCandidatoSeparadorComposicao {{ background:{borda}; border:0; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValorComposicao {{
+                color:{texto}; font-size:16pt; font-weight:700;
+            }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValorComposicao[tomComposicao="respondidas"] {{ color:{acento}; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValorComposicao[tomComposicao="acertos"] {{ color:{menta}; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValorComposicao[tomComposicao="erros"] {{ color:{coral}; }}
+            QFrame#perfilCandidatoHero {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {campo},stop:0.55 {cartao},stop:1 {cartao});
+                border:1px solid {borda}; border-radius:10px;
+            }}
+            QFrame#perfilCandidatoGaleria {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 {cartao},stop:1 {campo});
+                border:1px solid {borda}; border-radius:10px;
+            }}
+            QFrame#perfilCandidatoMetrica {{
+                background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {cartao},stop:1 {campo});
+            }}
+            QFrame#perfilCandidatoFilete {{ background:{ouro}; border:0; border-radius:1px; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoSimbolo {{
+                background:{campo}; border:1px solid {borda}; border-radius:9px;
+            }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoBloqueado {{
+                color:{secundario}; font-size:9pt; font-weight:600; padding:3px 7px;
+                background:{campo}; border:1px solid {borda}; border-radius:6px;
+            }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoPct {{
+                color:{acento}; font-size:10pt; font-weight:600;
+            }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoBrasao {{ color: {acento}; background: transparent; font-size: 42pt; border: none; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoChamada {{ color: {acento}; font-weight: 600; font-size: 10pt; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoSubtitulo {{ color: {secundario}; font-size: 10pt; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoSecao {{ font-size: 12pt; font-weight: 600; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoTituloBrasao {{ color: {ouro}; font-size: 18pt; font-weight: 700; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValor {{ font-size: 22pt; font-weight: 700; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValor[perfilM1Tom="cyan"] {{ color: {acento}; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValor[perfilM1Tom="gold"] {{ color: {ouro}; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoValor[perfilM1Tom="mint"] {{ color: {menta}; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoProximoM05 {{ font-size: 14pt; font-weight: 600; }}
+            QWidget#perfilCandidatoPagina QLabel#perfilCandidatoMeta {{ color: {ouro}; font-size: 13pt; font-weight: 600; }}
+            QProgressBar#perfilCandidatoProgressoM05 {{ border: none; border-radius: 5px; background: {borda}; }}
+            QProgressBar#perfilCandidatoProgressoM05::chunk {{ border-radius: 5px; background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #21748D,stop:1 {acento}); }}
+            QLineEdit#perfilCandidatoNome {{ color: {texto}; background: transparent; border: 1px solid transparent; border-radius: 7px; font-size: 21pt; font-weight: 700; padding: 3px 0px; min-height: 28px; selection-background-color: {hover}; }}
+            QLineEdit#perfilCandidatoNome:focus {{ border-color: {acento}; background:{campo}; padding-left:5px; }}
+            QPushButton#perfilCandidatoEditar {{
+                color:{secundario}; background:transparent; border:1px solid {borda}; border-radius:6px;
+                padding:5px 10px; min-height:18px;
+            }}
+            QPushButton#perfilCandidatoEditar:hover, QPushButton#perfilCandidatoEditar:focus {{
+                color:{acento}; border-color:{acento}; background:{campo};
+            }}
+            QPushButton#perfilCandidatoAba {{
+                color:{secundario}; background:{campo}; border:1px solid {borda}; border-radius:7px;
+                padding:8px 12px; min-height:20px;
+            }}
+            QPushButton#perfilCandidatoAba:checked {{
+                color:{texto}; background:{hover}; border-color:{acento}; font-weight:600;
+            }}
+            QPushButton#perfilCandidatoAba:hover, QPushButton#perfilCandidatoAba:focus {{border-color:{acento};}}
+            QPushButton#perfilCandidatoVoltar, QPushButton#perfilCandidatoCatalogo {{
+                color: {texto}; background: {campo}; border: 1px solid {borda}; border-radius: 7px; padding: 8px 14px; min-height: 20px;
+            }}
+            QPushButton#perfilCandidatoCatalogo {{ background: #116D86; color: #F0FBFF; border-color: #248DA6; font-weight: 600; }}
+            QPushButton#perfilCandidatoCatalogo:hover {{ background: #19829B; }}
+            QPushButton#perfilCandidatoVoltar:hover, QPushButton#perfilCandidatoVoltar:focus, QPushButton#perfilCandidatoCatalogo:focus {{ border-color: {acento}; }}
         """)
+        ranking = getattr(self, "_perfil_ranking_pagina", None)
+        if ranking is not None:
+            ranking.aplicar_tema(tema)
         self._perfil_candidato_tema = tema
 
-    def _atualizar_perfil_portal(self, _indice=None):
+    def _atualizar_perfil_home_p2a(self):
+        # P2-A: atualizar sempre a Home, sem carregar portais ocultos.
         pagina = getattr(self, "tela_portal_inicio", None)
         if pagina is None:
             return
         rotulo = getattr(pagina, "portal_perfil_label", None)
         if rotulo is not None:
             rotulo.setText("Perfil ativo: " + (self.combo_concurso.currentText().strip() or "—"))
-        atualizar_perfil_mini_edital(pagina, self.combo_concurso.currentText())
+        self._p1_step("mini_edital_home", atualizar_perfil_mini_edital,
+                      pagina, self.combo_concurso.currentText())
+
+    def _atualizar_perfil_portal(self, _indice=None):
+        # Inicializacao, troca de perfil e abertura do Edital conservam
+        # a sincronizacao completa anterior, sem cache nem dados obsoletos.
+        if getattr(self, "tela_portal_inicio", None) is None:
+            return
+        self._atualizar_perfil_home_p2a()
         treinos = getattr(self, "tela_portal_treinos", None)
         if treinos is not None and hasattr(treinos, "set_perfil"):
             treinos.set_perfil(self.combo_concurso.currentText())
@@ -98750,8 +101519,8 @@ class SistemaEstudos(QMainWindow):
 
     def abrir_portal_inicio(self):
         """Abre somente o portal, sem atualizar ou interromper sessoes existentes."""
-        self.telas.setCurrentWidget(self.tela_portal_inicio)
-        self._atualizar_perfil_portal()
+        self._p1_stack(self.tela_portal_inicio)
+        self._p1_step("atualizar_perfil_home", self._atualizar_perfil_home_p2a)
 
     def _atualizar_retomada_no_portal_treinos(self):
         """Atualiza o acesso somente para uma bateria ainda aberta e ativa."""
@@ -98842,13 +101611,13 @@ class SistemaEstudos(QMainWindow):
 
     def abrir_portal_recursos(self):
         """Mostra o catálogo sem destruir nem recarregar sessões existentes."""
-        self.telas.setCurrentWidget(self.tela_portal_recursos)
+        self._p1_stack(self.tela_portal_recursos)
 
     def abrir_disciplinas_topicos_perfil(self):
         """Abre a tela exclusiva do perfil com acesso à edição dos tópicos."""
         pagina = self.tela_portal_disciplinas
-        pagina.atualizar(self.combo_concurso.currentText().strip())
-        self.telas.setCurrentWidget(pagina)
+        self._p1_step("atualizar_disciplinas", pagina.atualizar, self.combo_concurso.currentText().strip())
+        self._p1_stack(pagina)
 
     def _voltar_da_disciplina(self):
         """Retorna à lista exclusiva se a disciplina foi aberta por ela."""
@@ -98909,6 +101678,7 @@ class SistemaEstudos(QMainWindow):
             return
         nome = self.combo_concurso.currentText().strip()
         self.dashboard_sidebar_perfil.setText(nome or "Perfil ativo")
+        self.dashboard_sidebar_perfil.setToolTip("Perfil ativo: " + (nome or "não selecionado"))
 
     def _alternar_sidebar_dashboard(self):
         """Alterna a lateral sem forçar ocultação de rótulos em 1366 px."""
@@ -99687,11 +102457,18 @@ class SistemaEstudos(QMainWindow):
                                if expandida else 66)
             self.dashboard_sidebar.setFixedWidth(largura_lateral)
             self.dashboard_sidebar_marca.setVisible(expandida)
+            self._sidebar_m1_logo.setVisible(expandida)
             self.dashboard_sidebar_perfil.setVisible(expandida)
             for rotulo_grupo in self._sidebar_grupos_rotulos:
                 rotulo_grupo.setVisible(expandida)
+            self._sidebar_m1_topo.setAlignment(self.dashboard_sidebar_toggle,
+                                              Qt.AlignRight if expandida else Qt.AlignHCenter)
+            pode_expandir = largura >= 1180
+            self.dashboard_sidebar_toggle.setEnabled(pode_expandir)
             self.dashboard_sidebar_toggle.setToolTip(
-                "Recolher navegação" if expandida else "Expandir navegação com nomes"
+                "Recolher navegação" if expandida else
+                "Expandir navegação com nomes" if pode_expandir else
+                "Amplie a janela para expandir a navegação"
             )
             # Recriar icones quando muda a geometria OU o tema: Qt guarda
             # QIcon em cache; mudar apenas o QSS deixa a cor antiga do icone.
@@ -99701,16 +102478,23 @@ class SistemaEstudos(QMainWindow):
             if getattr(self, "_sidebar_assinatura_icones", None) != assinatura_icones:
                 self._sidebar_expandida_efetiva = expandida
                 self._sidebar_assinatura_icones = assinatura_icones
+                toggle_icon = self._sidebar_m1_icon("recolher" if expandida else "expandir", False)
+                self.dashboard_sidebar_toggle.setIcon(toggle_icon)
+                self.dashboard_sidebar_toggle.setIconSize(QSize(20, 20))
+                self.dashboard_sidebar_toggle.setText("" if not toggle_icon.isNull() else ("‹" if expandida else "›"))
                 for chave, botao in self._sidebar_botoes.items():
-                    nome_icone, fallback = self._sidebar_icones[chave]
-                    icone = criar_icone(nome_icone, tema=tema, papel="acao")
+                    _, fallback = self._sidebar_icones[chave]
+                    icone = self._sidebar_m1_icon(chave, bool(botao.property("navSelected")))
                     botao.setIcon(icone)
-                    botao.setIconSize(QSize(18, 18))
+                    botao.setIconSize(QSize(20, 20))
                     botao.setText(
                         self._sidebar_rotulos[chave] if expandida
                         else ("" if not icone.isNull() else fallback)
                     )
-                    botao.setToolTip(self._sidebar_rotulos[chave])
+                    botao.setProperty("navCompact", not expandida)
+                    botao.style().unpolish(botao)
+                    botao.style().polish(botao)
+                    botao.setToolTip(self._sidebar_rotulos[chave] + (" (Ctrl+K)" if chave == "pesquisa" else ""))
         else:
             self._sidebar_expandida_efetiva = None
             self._sidebar_assinatura_icones = None
@@ -99777,6 +102561,10 @@ class SistemaEstudos(QMainWindow):
             if bool(botao.property("navSelected")) == selecionado:
                 continue
             botao.setProperty("navSelected", selecionado)
+            icone = self._sidebar_m1_icon(nome, selecionado)
+            botao.setIcon(icone)
+            if self._sidebar_expandida_efetiva is False:
+                botao.setText("" if not icone.isNull() else self._sidebar_icones[nome][1])
             # Qt nao recalcula seletores de propriedades dinamicas sem repolish.
             botao.style().unpolish(botao)
             botao.style().polish(botao)
@@ -99981,10 +102769,10 @@ class SistemaEstudos(QMainWindow):
 
     def abrir_painel_analitico(self):
         """Carrega métricas atuais toda vez que o painel é acessado."""
-        pagina = self._garantir_tela_painel_analitico()
-        pagina.aplicar_tema(self.tema_atual)
-        self.telas.setCurrentWidget(pagina)
-        pagina.atualizar_dados()
+        pagina = self._p1_step("garantir_analises", self._garantir_tela_painel_analitico)
+        self._p1_step("tema_analises", pagina.aplicar_tema, self.tema_atual)
+        self._p1_stack(pagina)
+        self._p1_step("atualizar_analises", pagina.atualizar_dados)
 
     def _garantir_tela_estatisticas(self):
         return self._garantir_tela_secundaria(
@@ -101275,7 +104063,7 @@ class SistemaEstudos(QMainWindow):
     def abrir_busca_global(self):
         from navegacao import JanelaBuscaGlobal
         concurso = obter_concurso_ativo()
-        conteudos = listar_conteudos_concurso(concurso[0])
+        conteudos = self._p1_step("consultar_topicos", listar_conteudos_concurso, concurso[0])
         topicos = []
         for disciplina in conteudos:
             if not disciplina.get("incluida"):
@@ -101306,6 +104094,7 @@ class SistemaEstudos(QMainWindow):
             recentes=recentes,
             parent=self,
         )
+        self._p1_modal(janela)
         if janela.exec() != QDialog.Accepted or not janela.resultado:
             return
 
@@ -110930,7 +113719,7 @@ class SistemaEstudos(QMainWindow):
 
     def abrir_pausa_desafios(self):
         from jogos import JanelaPausaDesafios
-        janela = JanelaPausaDesafios(self)
+        janela = self._p1_step("construir_pausa", JanelaPausaDesafios, self)
         # Diagnóstico opcional, apenas leitura: Ctrl+Shift+F11 dentro da janela.
         # Não modifica o módulo de jogos, as geometrias, nem o banco de dados.
         try:
@@ -110938,6 +113727,7 @@ class SistemaEstudos(QMainWindow):
             attach_pause_geometry_shortcut(janela)
         except (ImportError, RuntimeError, AttributeError):
             pass  # A tela permanece funcional mesmo se o diagnóstico estiver indisponível.
+        self._p1_modal(janela)
         janela.exec()
 
     def abrir_questoes_topico_contextual(self, topico_id):
@@ -117248,31 +120038,129 @@ class SistemaEstudos(QMainWindow):
         self.atualizar_sessao_estudo()
 
     def criar_tela_calendario(self):
+        from PySide6.QtGui import QFontMetrics
+        from PySide6.QtWidgets import QStyledItemDelegate
         tela = QWidget()
+        tela.setObjectName("calendarMineralM1")
 
-        layout = QVBoxLayout(
-            tela
-        )
+        class _CalendarMineralM1(QCalendarWidget):
+            # Apenas pintura; navegação, seleção, teclado e sinais são nativos.
+            def __init__(cal):
+                super().__init__()
+                cal.mineral_m1 = False
+                cal.contagens_m1 = {}
+            def paintCell(cal, painter, rect, date):
+                if not cal.mineral_m1 or rect.width() < 24 or rect.height() < 25:
+                    super().paintCell(painter, rect, date)
+                    return
+                atual = QDate.currentDate()
+                no_mes = date.year() == cal.yearShown() and date.month() == cal.monthShown()
+                selecionada = date == cal.selectedDate()
+                hoje = date == atual
+                quantidade = cal.contagens_m1.get(date.toString("yyyy-MM-dd"), 0) if no_mes else 0
+                fundo, cor, borda = "#112430", "#B0C2D0", "#233946"
+                if not no_mes:
+                    fundo, cor = "#0D1D29", "#6F8798"
+                elif quantidade and date < atual:
+                    fundo, cor, borda = "#30262D", "#EFA59B", "#865F63"
+                elif quantidade and date > atual:
+                    fundo, cor, borda = "#15342F", "#A8E9D6", "#355D54"
+                if hoje:
+                    fundo, cor, borda = "#292A28", "#E5C88E", "#867550"
+                painter.save()
+                try:
+                    painter.setRenderHint(QPainter.Antialiasing, True)
+                    painter.fillRect(rect, QColor("#102331"))
+                    r = QRectF(rect).adjusted(1.5, 1.5, -1.5, -1.5)
+                    if r.width() <= 0 or r.height() <= 0:
+                        return
+                    painter.setBrush(QColor(fundo))
+                    painter.setPen(QPen(QColor("#5EABC0" if selecionada else borda), 1.0))
+                    painter.drawRoundedRect(r, 4, 4)
+                    fonte = QFont(cal.font())
+                    fonte.setBold(bool(quantidade or hoje or selecionada))
+                    painter.setFont(fonte)
+                    painter.setPen(QColor(cor))
+                    detalhe = QFont(cal.font())
+                    if detalhe.pointSizeF() > 0:
+                        detalhe.setPointSizeF(max(7.0, detalhe.pointSizeF() - 1.5))
+                    elif detalhe.pixelSize() > 0:
+                        detalhe.setPixelSize(max(9, detalhe.pixelSize()-2))
+                    texto = f"{quantidade} rev." if quantidade else ("Hoje" if hoje else "")
+                    fm, fd = QFontMetrics(fonte), QFontMetrics(detalhe)
+                    duas_linhas = bool(texto and r.height() >= fm.height() + fd.height() + 5)
+                    if duas_linhas:
+                        painter.drawText(QRectF(r.x(), r.y()+1, r.width(), r.height()-fd.height()-3), Qt.AlignCenter, str(date.day()))
+                        painter.setFont(detalhe)
+                        if fd.horizontalAdvance(texto) > r.width()-4:
+                            texto = str(quantidade) if quantidade else ""
+                        painter.drawText(QRectF(r.x(), r.bottom()-fd.height()-2, r.width(), fd.height()), Qt.AlignCenter, texto)
+                    else:
+                        painter.drawText(r, Qt.AlignCenter, str(date.day()))
+                        if quantidade:
+                            # Em células pequenas, preserva a situação sem sobrepor o texto.
+                            painter.setPen(Qt.NoPen)
+                            painter.setBrush(QColor(cor))
+                            painter.drawEllipse(QPointF(r.right()-5, r.bottom()-5), 1.8, 1.8)
+                    if hoje and selecionada:
+                        painter.setPen(QPen(QColor("#E5C88E"), 2))
+                        painter.drawLine(QPointF(r.left()+5, r.top()+5), QPointF(r.left()+11, r.top()+5))
+                finally:
+                    painter.restore()
 
-        layout.setContentsMargins(
-            28,
-            20,
-            28,
-            24
-        )
+        class _CalendarPerformanceM1(QStyledItemDelegate):
+            def paint(delegate, painter, option, index):
+                super().paint(painter, option, index)
+                if not getattr(tela, "_calendar_m1_mineral", False):
+                    return
+                try:
+                    valor = float(index.data(int(Qt.UserRole)+1))
+                except (TypeError, ValueError, OverflowError):
+                    return
+                if not 0 <= valor <= 100 or option.rect.height() < 28:
+                    return
+                r = option.rect.adjusted(8, 0, -8, -4)
+                if r.width() < 12:
+                    return
+                painter.save()
+                try:
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(QColor("#35505D"))
+                    painter.drawRoundedRect(QRectF(r.x(), r.bottom()-2, r.width(), 3), 1.5, 1.5)
+                    if valor > 0:
+                        painter.setBrush(QColor("#5EABC0"))
+                        painter.drawRoundedRect(QRectF(r.x(), r.bottom()-2, r.width()*valor/100, 3), 1.5, 1.5)
+                finally:
+                    painter.restore()
 
-        layout.setSpacing(
-            12
-        )
+        class _CalendarStarsM1(IndicadorEstrelasFila):
+            def paintEvent(stars, evento):
+                if not getattr(tela, "_calendar_m1_mineral", False):
+                    super().paintEvent(evento)
+                    return
+                painter = QPainter(stars)
+                try:
+                    painter.setRenderHint(QPainter.Antialiasing, True)
+                    for i in range(5):
+                        ativa = i < stars.valor
+                        cor = QColor("#E5C88E" if ativa else "#728A9B")
+                        painter.setPen(QPen(cor, 1.1))
+                        painter.setBrush(QBrush(cor) if ativa else QBrush(Qt.NoBrush))
+                        painter.drawPath(stars._estrela_path(10.0+i*19.0, stars.height()/2.0, raio_externo=6.6, raio_interno=3.0))
+                finally:
+                    painter.end()
+        self._calendar_m1_stars_class = _CalendarStarsM1
 
-        # ====================================================
-        # CABEÇALHO
-        # ====================================================
+        layout = QVBoxLayout(tela)
+        layout.setContentsMargins(14, 10, 14, 12)
+        layout.setSpacing(8)
 
-        cabecalho = QHBoxLayout()
-        cabecalho.setSpacing(
-            10
-        )
+        # Cabeçalho integrado ao padrão dos relatórios.
+        header_m1 = QFrame(tela)
+        header_m1.setObjectName("calendarHeaderM1")
+        cabecalho = QHBoxLayout(header_m1)
+        cabecalho.setContentsMargins(10, 7, 10, 7)
+        cabecalho.setSpacing(10)
 
         voltar = QPushButton(
             "← Voltar"
@@ -117345,9 +120233,7 @@ class SistemaEstudos(QMainWindow):
             Qt.AlignVCenter
         )
 
-        layout.addLayout(
-            cabecalho
-        )
+        layout.addWidget(header_m1)
 
         # ====================================================
         # VISUALIZAÇÃO — MÊS / SEMANA PREVISTA
@@ -117381,6 +120267,7 @@ class SistemaEstudos(QMainWindow):
 
         barra_visualizacao.addWidget(self.calendario_btn_mes)
         barra_visualizacao.addWidget(self.calendario_btn_semana)
+        barra_visualizacao.addStretch(1)
         self.calendario_btn_hoje = QPushButton("Hoje")
         self.calendario_btn_hoje.setObjectName("subtleButton")
         self.calendario_btn_hoje.setMinimumWidth(78)
@@ -117410,9 +120297,10 @@ class SistemaEstudos(QMainWindow):
         self.calendario_paginas.setObjectName("calendarPages")
 
         self.calendario_pagina_mes = QWidget()
+        self.calendario_pagina_mes.setObjectName("calendarMonthM1")
         mes_layout = QVBoxLayout(self.calendario_pagina_mes)
         mes_layout.setContentsMargins(0, 0, 0, 0)
-        mes_layout.setSpacing(12)
+        mes_layout.setSpacing(8)
 
         # ====================================================
         # INDICADORES
@@ -117466,12 +120354,18 @@ class SistemaEstudos(QMainWindow):
                 "miniStatValue"
             )
 
-            caixa_layout.addWidget(
-                label
-            )
-            caixa_layout.addWidget(
-                valor
-            )
+            linha_rotulo_m2 = QHBoxLayout()
+            linha_rotulo_m2.setSpacing(4)
+            linha_rotulo_m2.addWidget(label)
+            linha_rotulo_m2.addStretch(1)
+            icone_m2 = QLabel()
+            icone_m2.setObjectName("calendarMetricIconM2")
+            icone_m2.setFixedSize(18, 18)
+            icone_m2.setVisible(False)
+            icone_m2.setProperty("calendarMetricLabelM2", rotulo)
+            linha_rotulo_m2.addWidget(icone_m2)
+            caixa_layout.addLayout(linha_rotulo_m2)
+            caixa_layout.addWidget(valor)
 
             return (
                 caixa,
@@ -117521,6 +120415,8 @@ class SistemaEstudos(QMainWindow):
             0,
             3
         )
+        for valor, papel in ((self.calendario_card_mes, "volume"), (self.calendario_card_dias, "dias"), (self.calendario_card_hoje, "hoje"), (self.calendario_card_atrasadas, "atraso")):
+            valor.setProperty("calendarMetricM1", papel)
         self.calendario_card_mes.setToolTip("Revisões agendadas no mês exibido")
         self.calendario_card_dias.setToolTip("Datas distintas com revisão no mês exibido")
         self.calendario_card_hoje.setToolTip("Revisões previstas para hoje neste perfil")
@@ -117561,7 +120457,7 @@ class SistemaEstudos(QMainWindow):
             8
         )
 
-        self.calendario_revisoes = QCalendarWidget()
+        self.calendario_revisoes = _CalendarMineralM1()
         self.calendario_revisoes.setObjectName(
             "reviewCalendar"
         )
@@ -117615,7 +120511,7 @@ class SistemaEstudos(QMainWindow):
 
         legenda_agendada.setToolTip("Revisão com data futura")
         legenda_atrasada.setToolTip("Revisão com data anterior a hoje")
-        legenda_hoje.setToolTip("Data atual (azul); a seleção é independente")
+        legenda_hoje.setToolTip("Data atual; a seleção é independente")
         legenda.addWidget(
             legenda_hoje
         )
@@ -117625,7 +120521,12 @@ class SistemaEstudos(QMainWindow):
         legenda.addWidget(
             legenda_agendada
         )
+        legenda_selecao = QLabel("□ Seleção")
+        legenda_selecao.setObjectName("calendarLegendSelectedM1")
+        legenda_selecao.setToolTip("Data selecionada para consulta")
+        legenda.addWidget(legenda_selecao)
         legenda.addStretch()
+        tela._calendar_m1_legend = legenda_selecao
 
         painel_calendario_layout.addLayout(
             legenda
@@ -117633,7 +120534,7 @@ class SistemaEstudos(QMainWindow):
 
         corpo.addWidget(
             painel_calendario,
-            0
+            1
         )
 
         painel_dia = QFrame()
@@ -117744,11 +120645,12 @@ class SistemaEstudos(QMainWindow):
         cabecalho_tabela.setSectionResizeMode(3, QHeaderView.Fixed)
         cabecalho_tabela.setSectionResizeMode(4, QHeaderView.Fixed)
         cabecalho_tabela.setSectionResizeMode(5, QHeaderView.Fixed)
-        self.tabela_calendario.setColumnWidth(0, 138)
+        self.tabela_calendario.setColumnWidth(0, 155)
         self.tabela_calendario.setColumnWidth(2, 48)
-        self.tabela_calendario.setColumnWidth(3, 72)
-        self.tabela_calendario.setColumnWidth(4, 92)
+        self.tabela_calendario.setColumnWidth(3, 88)
+        self.tabela_calendario.setColumnWidth(4, 110)
         self.tabela_calendario.setColumnWidth(5, 112)
+        self.tabela_calendario.setItemDelegateForColumn(3, _CalendarPerformanceM1(self.tabela_calendario))
         cabecalho_tabela.setStretchLastSection(False)
         self.tabela_calendario.cellDoubleClicked.connect(
             self.abrir_topico_calendario
@@ -117869,7 +120771,7 @@ class SistemaEstudos(QMainWindow):
 
         corpo.addWidget(
             painel_dia,
-            1
+            2
         )
 
         mes_layout.addLayout(
@@ -117889,8 +120791,146 @@ class SistemaEstudos(QMainWindow):
         self._calendario_proxima_data = None
         self._calendario_pendencias = []
         self._previsao_semana_suja = True
+        self._calendar_m1_tela = tela
+        self._calendar_m1_aplicar_estilo()
 
         return tela
+
+    def _calendar_m1_aplicar_estilo(self):
+        tela = self._calendar_m1_tela
+        mineral = normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista"
+        if getattr(tela, "_calendar_m1_mineral", None) == mineral:
+            return
+        tela._calendar_m1_mineral = mineral
+        self.calendario_revisoes.mineral_m1 = mineral
+        self.calendario_revisoes.setGridVisible(not mineral)
+        tela._calendar_m1_legend.setVisible(mineral)
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtGui import QIcon, QPixmap, QPainter, QPen, QColor
+        from PySide6.QtWidgets import QToolButton
+        for nome, direcao in (("qt_calendar_prevmonth", -1), ("qt_calendar_nextmonth", 1)):
+            botao = self.calendario_revisoes.findChild(QToolButton, nome)
+            if botao is None:
+                continue
+            if not hasattr(botao, "_calendar_m2_original_arrow"):
+                botao._calendar_m2_original_arrow = (botao.arrowType(), botao.icon(), botao.iconSize())
+            if mineral:
+                pix = QPixmap(32, 32)
+                pix.setDevicePixelRatio(2.0)
+                pix.fill(Qt.GlobalColor.transparent)
+                p = QPainter(pix)
+                try:
+                    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                    pen = QPen(QColor("#B0C2D0"), 1.6)
+                    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                    p.setPen(pen)
+                    p.drawLine(8-direcao*3, 4, 8+direcao*2, 8)
+                    p.drawLine(8+direcao*2, 8, 8-direcao*3, 12)
+                finally:
+                    p.end()
+                botao.setArrowType(Qt.ArrowType.NoArrow)
+                botao.setIcon(QIcon(pix))
+                botao.setIconSize(QSize(16, 16))
+            else:
+                seta, icone, tamanho = botao._calendar_m2_original_arrow
+                botao.setIcon(icone)
+                botao.setIconSize(tamanho)
+                botao.setArrowType(seta)
+        for icone in tela.findChildren(QLabel, "calendarMetricIconM2"):
+            icone.setVisible(mineral)
+            if not mineral:
+                continue
+            nome = icone.property("calendarMetricLabelM2")
+            cor = {"Revisões no mês": "#5EABC0", "Dias com revisão": "#A5A3D3", "Hoje": "#E5C88E", "Atrasadas": "#EFA59B"}.get(nome, "#B0C2D0")
+            pix = QPixmap(36, 36)
+            pix.setDevicePixelRatio(2.0)
+            pix.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pix)
+            try:
+                p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                p.setPen(QPen(QColor(cor), 1.2))
+                if nome == "Atrasadas":
+                    p.drawEllipse(2, 2, 14, 14)
+                    p.drawLine(9, 5, 9, 9)
+                    p.drawLine(9, 9, 12, 11)
+                else:
+                    p.drawRoundedRect(2, 4, 14, 12, 2, 2)
+                    p.drawLine(5, 2, 5, 6)
+                    p.drawLine(13, 2, 13, 6)
+                    p.drawLine(3, 8, 15, 8)
+                    if nome == "Hoje":
+                        p.drawEllipse(7, 10, 4, 4)
+                    elif nome == "Dias com revisão":
+                        p.drawPoint(5, 11); p.drawPoint(9, 11); p.drawPoint(13, 11)
+                    else:
+                        p.drawLine(6, 12, 8, 14); p.drawLine(8, 14, 12, 10)
+            finally:
+                p.end()
+            icone.setPixmap(pix)
+        if not mineral:
+            tela.setStyleSheet("")
+            self.calendario_revisoes.updateCells()
+            return
+        tela.setStyleSheet("""
+            QFrame#calendarHeaderM1, QFrame#calendarPanel, QFrame#calendarDayPanel {
+                background-color: #102331; border: 1px solid #294452; border-radius: 8px;
+            }
+            QFrame#calendarHeaderM1 QLabel { background: transparent; border: none; }
+            QFrame#calendarHeaderM1 QLabel#pageTitle { color: #E5EFF5; font-size: 22px; font-weight: 700; }
+            QFrame#calendarHeaderM1 QLabel#pageSubtitle { color: #9DB4C4; font-size: 11px; }
+            QFrame#calendarHeaderM1 QLabel#profileBadge { background: #142938; border: 1px solid #35505D; border-radius: 5px; color: #B0C2D0; padding: 0 10px; }
+            QWidget#calendarMineralM1 > QPushButton#calendarViewToggle { background: #102331; color: #B0C2D0; border: 1px solid #294452; border-radius: 5px; min-height: 30px; padding: 0 10px; }
+            QWidget#calendarMineralM1 > QPushButton#calendarViewToggle:checked { background: #193A49; border-color: #5EABC0; color: #A8E9D6; }
+            QWidget#calendarMineralM1 > QPushButton#calendarViewToggle:hover { border-color: #5EABC0; }
+            QWidget#calendarMonthM1 QFrame#miniStat { background: #102331; border: 1px solid #294452; border-radius: 7px; }
+            QWidget#calendarMonthM1 QLabel#miniStatLabel { background: transparent; border: none; color: #B0C2D0; font-size: 11px; }
+            QWidget#calendarMonthM1 QLabel#miniStatValue { background: transparent; border: none; font-size: 24px; font-weight: 700; }
+            QLabel#miniStatValue[calendarMetricM1="volume"] { color: #5EABC0; }
+            QLabel#miniStatValue[calendarMetricM1="dias"] { color: #A5A3D3; }
+            QLabel#miniStatValue[calendarMetricM1="hoje"] { color: #E5C88E; }
+            QLabel#miniStatValue[calendarMetricM1="atraso"] { color: #EFA59B; }
+            QLabel#calendarMetricIconM2 { background: transparent; border: none; }
+            QLabel#calendarLegendSelectedM1 { font-weight: 600; }
+            QFrame#calendarForecastPanel { background: #102331; border: 1px solid #294452; border-radius: 8px; }
+            QLabel#calendarForecastTitle { color: #E5EFF5; font-size: 16px; font-weight: 700; background: transparent; }
+            QLabel#calendarForecastSubtitle, QLabel#calendarForecastUpdated { color: #9DB4C4; background: transparent; }
+            QLabel#calendarForecastNotice { color: #B0C2D0; background: #0D1D29; border: 1px solid #294452; border-radius: 5px; padding: 4px 8px; }
+            QScrollArea#calendarForecastScroll, QWidget#calendarForecastBoard, QFrame#calendarForecastDetailsPanel { background: #102331; border: none; }
+            QFrame#calendarForecastDay { background: #142938; border: 1px solid #294452; border-radius: 5px; }
+            QLabel#calendarForecastDayName { color: #DCE8EF; font-weight: 600; background: transparent; }
+            QFrame#calendarForecastCard { background: #132735; border: 1px solid #294452; border-radius: 6px; }
+            QFrame#calendarForecastCard[forecastKind="revisao"] { border-left: 2px solid #A8E9D6; }
+            QFrame#calendarForecastCard[forecastKind="realizado"] { border-left: 2px solid #87B4D1; }
+            QFrame#calendarForecastCard[forecastKind="recomendacao"] { border-left: 2px solid #A5A3D3; }
+            QFrame#calendarForecastCard[forecastStatus="atrasada"] { border-left: 2px solid #EFA59B; }
+            QLabel#calendarForecastDiscipline { color: #9DB4C4; font-size: 11px; background: transparent; }
+            QLabel#calendarForecastCardTitle { color: #E5EFF5; font-size: 13px; font-weight: 600; background: transparent; }
+            QLabel#calendarForecastReason { color: #B0C2D0; font-size: 11px; background: transparent; }
+            QLabel#calendarForecastKind, QLabel#calendarForecastLoad { color: #B0C2D0; background: #142938; border: 1px solid #35505D; border-radius: 4px; padding: 2px 6px; }
+            QToolButton#calendarForecastOpen { color: #B0C2D0; background: transparent; border: 1px solid transparent; border-radius: 4px; }
+            QToolButton#calendarForecastOpen:hover { border-color: #5EABC0; }
+            QCalendarWidget#reviewCalendar { background: #102331; border: none; }
+            QCalendarWidget#reviewCalendar QWidget#qt_calendar_navigationbar { background: #102331; border: none; }
+            QCalendarWidget#reviewCalendar QToolButton { color: #DCE8EF; background: #142938; border: 1px solid #294452; border-radius: 5px; padding: 3px; }
+            QCalendarWidget#reviewCalendar QToolButton:hover { border-color: #5EABC0; }
+            QCalendarWidget#reviewCalendar QAbstractItemView { background: #102331; alternate-background-color: #102331; color: #B0C2D0; selection-background-color: #193A49; selection-color: #E5EFF5; border: none; }
+            QLabel#calendarLegendToday { color: #E5C88E; background: transparent; }
+            QLabel#calendarLegendLate { color: #EFA59B; background: transparent; }
+            QLabel#calendarLegendFuture { color: #A8E9D6; background: transparent; }
+            QLabel#calendarLegendSelectedM1 { color: #5EABC0; background: transparent; }
+            QWidget#calendarMonthM1 QLabel#calendarDateTitle { color: #E5EFF5; background: transparent; font-size: 16px; font-weight: 700; }
+            QWidget#calendarMonthM1 QLabel#calendarCountBadge { color: #B0C2D0; background: #142938; border: 1px solid #294452; border-radius: 5px; padding: 5px 9px; }
+            QWidget#calendarMonthM1 QLabel#mutedLabel, QWidget#calendarMonthM1 QLabel#calendarForecastSubtitle { background: transparent; color: #9DB4C4; }
+            QTableWidget#calendarTable { color: #DCE8EF; background: #0D1D29; alternate-background-color: #132735; border: 1px solid #294452; border-radius: 5px; selection-background-color: #1C4352; selection-color: #E5EFF5; }
+            QTableWidget#calendarTable QHeaderView::section { background: #142938; color: #B0C2D0; border: none; border-bottom: 1px solid #294452; padding: 6px 3px; font-weight: 600; }
+            QTableWidget#calendarTable::item { padding: 3px; border-bottom: 1px solid #1C3340; }
+            QWidget#calendarMonthM1 QWidget#calendarEmptyPanel { background: #102331; border: none; }
+            QWidget#calendarMonthM1 QPushButton#subtleButton { background: #132735; color: #B0C2D0; border: 1px solid #35505D; border-radius: 6px; padding: 7px 10px; }
+            QWidget#calendarMonthM1 QPushButton#subtleButton:hover { border-color: #5EABC0; }
+            QWidget#calendarMonthM1 QPushButton#primaryButton { background: #193A43; color: #A8E9D6; border: 1px solid #518C8C; border-radius: 6px; padding: 7px 10px; }
+            QWidget#calendarMonthM1 QPushButton#primaryButton:disabled, QWidget#calendarMonthM1 QPushButton#subtleButton:disabled { background: #102331; color: #728A9B; border-color: #294452; }
+        """)
+        self.calendario_revisoes.updateCells()
 
     def _criar_pagina_previsao_calendario(self):
         pagina = QWidget()
@@ -117901,8 +120941,9 @@ class SistemaEstudos(QMainWindow):
         painel = QFrame()
         painel.setObjectName("calendarForecastPanel")
         painel_layout = QVBoxLayout(painel)
-        painel_layout.setContentsMargins(14, 11, 14, 11)
-        painel_layout.setSpacing(8)
+        mineral_m2 = normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista"
+        painel_layout.setContentsMargins(12, 8, 12, 8) if mineral_m2 else painel_layout.setContentsMargins(14, 11, 14, 11)
+        painel_layout.setSpacing(5 if mineral_m2 else 8)
 
         topo = QHBoxLayout()
         topo.setSpacing(9)
@@ -118226,8 +121267,9 @@ class SistemaEstudos(QMainWindow):
         if detalhe:
             card.setToolTip(detalhe)
         box = QVBoxLayout(card)
-        box.setContentsMargins(13, 11, 13, 11)
-        box.setSpacing(6)
+        mineral_m2 = normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista"
+        box.setContentsMargins(11, 6, 11, 6) if mineral_m2 else box.setContentsMargins(13, 11, 13, 11)
+        box.setSpacing(3 if mineral_m2 else 6)
 
         cab = QHBoxLayout()
         cab.setSpacing(8)
@@ -118241,7 +121283,7 @@ class SistemaEstudos(QMainWindow):
             abrir.setText("↗")
             abrir.setToolTip("Abrir este tópico na Central Integrada")
             abrir.setAccessibleName("Abrir tópico " + str(item.get("topico") or item.get("titulo") or ""))
-            abrir.setFixedSize(32, 32)
+            abrir.setFixedSize(24, 24) if mineral_m2 else abrir.setFixedSize(32, 32)
             abrir.clicked.connect(
                 lambda _=False,
                 tid=int(item.get("topico_id")),
@@ -118263,7 +121305,7 @@ class SistemaEstudos(QMainWindow):
         etiqueta.setObjectName("calendarForecastKind")
         etiqueta.setProperty("forecastStatus", situacao)
         if situacao == "atrasada":
-            etiqueta.setStyleSheet("color: #FFD1D1; background: #783344; border: 1px solid #BA5266; border-radius: 5px; padding: 3px 7px;")
+            etiqueta.setStyleSheet("color: #EFA59B; background: #30262D; border: 1px solid #865F63; border-radius: 4px; padding: 2px 6px;" if mineral_m2 else "color: #FFD1D1; background: #783344; border: 1px solid #BA5266; border-radius: 5px; padding: 3px 7px;")
         rodape.addWidget(etiqueta)
         qtd = int(item.get("questoes") or 0)
         if qtd > 0:
@@ -118337,7 +121379,8 @@ class SistemaEstudos(QMainWindow):
         topo = QFrame()
         topo.setObjectName("calendarForecastDay")
         info = QHBoxLayout(topo)
-        info.setContentsMargins(12, 8, 12, 8)
+        mineral_m2 = normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista"
+        info.setContentsMargins(10, 5, 10, 5) if mineral_m2 else info.setContentsMargins(12, 8, 12, 8)
         nomes_dias = {
             1: "Segunda-feira", 2: "Terça-feira", 3: "Quarta-feira",
             4: "Quinta-feira", 5: "Sexta-feira", 6: "Sábado", 7: "Domingo",
@@ -118371,8 +121414,8 @@ class SistemaEstudos(QMainWindow):
             area.addWidget(rotulo)
             grade = QGridLayout()
             grade.setContentsMargins(0, 0, 0, 0)
-            grade.setHorizontalSpacing(9)
-            grade.setVerticalSpacing(9)
+            grade.setHorizontalSpacing(8 if mineral_m2 else 9)
+            grade.setVerticalSpacing(5 if mineral_m2 else 9)
             cartoes = [self._criar_card_previsao_calendario(i) for i in registros]
             for indice, cartao in enumerate(cartoes):
                 grade.addWidget(cartao, indice // 2, indice % 2)
@@ -118456,7 +121499,8 @@ class SistemaEstudos(QMainWindow):
             conteudo.setObjectName("calendarForecastBoard")
             corpo = QVBoxLayout(conteudo)
             corpo.setContentsMargins(3, 3, 3, 5)
-            corpo.setSpacing(11)
+            mineral_m2 = normalizar_tema(obter_configuracao_texto("tema_interface", "claro")) == "futurista"
+            corpo.setSpacing(6 if mineral_m2 else 11)
 
             self._previsao_semana_grade_dias = QGridLayout()
             self._previsao_semana_grade_dias.setHorizontalSpacing(7)
@@ -118472,7 +121516,7 @@ class SistemaEstudos(QMainWindow):
                 botao.setObjectName("calendarForecastDayButton")
                 botao.setCheckable(True)
                 botao.setMinimumWidth(0)
-                botao.setMinimumHeight(72)
+                botao.setMinimumHeight(42 if mineral_m2 else 72)
                 botao.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
                 botao.setToolTip("Selecionar atividades de " + data.toString("dd/MM/yyyy"))
                 botao.setAccessibleName(f"{nome} {data.toString('dd/MM/yyyy')}: {quantidade} atividades")
@@ -118489,7 +121533,7 @@ class SistemaEstudos(QMainWindow):
                 elif tema_semana == "escuro":
                     fundo, texto, borda, selecionado = "#253341", "#EDF4F8", "#536E82", "#28506C"
                 else:
-                    fundo, texto, borda, selecionado = "#112D40", "#E1EFF8", "#285B72", "#154D68"
+                    fundo, texto, borda, selecionado = "#102331", "#DCE8EF", "#294452", "#193A49"
                 botao.setStyleSheet(
                     "QPushButton#calendarForecastDayButton {"
                     f"background: {fundo}; color: {texto}; border: 1px solid {borda}; "
@@ -118512,7 +121556,7 @@ class SistemaEstudos(QMainWindow):
             detalhes_painel.setObjectName("calendarForecastDetailsPanel")
             self._previsao_semana_detalhes = QVBoxLayout(detalhes_painel)
             self._previsao_semana_detalhes.setContentsMargins(3, 5, 3, 8)
-            self._previsao_semana_detalhes.setSpacing(10)
+            self._previsao_semana_detalhes.setSpacing(5 if mineral_m2 else 10)
             corpo.addWidget(detalhes_painel, 1)
 
             self._previsao_semana_itens = por_data
@@ -118564,15 +121608,15 @@ class SistemaEstudos(QMainWindow):
             self.atualizar_previsao_semana_calendario(forcar=True)
 
     def abrir_calendario(self):
-        self._garantir_tela_calendario()
+        self._p1_step("garantir_calendario", self._garantir_tela_calendario)
         hoje = QDate.currentDate().toString("yyyy-MM-dd")
         self._calendario_precarregado = True
         self._calendario_data_referencia = hoje
         self._previsao_semana_suja = True
-        self.atualizar_calendario()
-        self.telas.setCurrentWidget(self.tela_calendario)
+        self._p1_step("atualizar_calendario", self.atualizar_calendario)
+        self._p1_stack(self.tela_calendario)
         if self.calendario_paginas.currentIndex() == 1:
-            self.atualizar_previsao_semana_calendario()
+            self._p1_step("previsao_pos_troca", self.atualizar_previsao_semana_calendario)
 
     def _calendario_ao_selecionar_dia(self):
         """Uma data escolhida encerra a visualização global de pendências."""
@@ -118776,6 +121820,15 @@ class SistemaEstudos(QMainWindow):
             inicio.toString('yyyy-MM-dd'), fim.toString('yyyy-MM-dd'), concurso_id))
 
         self.dados_calendario_mes = list(dados)
+        # Contagem de registros existentes, sem nova consulta ou alteração de agenda.
+        contagens_m1 = {}
+        for item in self.dados_calendario_mes:
+            chave_m1 = str(item[4])[:10]
+            data_m1 = QDate.fromString(chave_m1, "yyyy-MM-dd")
+            if data_m1.isValid() and data_m1.year() == ano and data_m1.month() == mes:
+                contagens_m1[chave_m1] = contagens_m1.get(chave_m1, 0) + 1
+        self.calendario_revisoes.contagens_m1 = contagens_m1
+        self._calendar_m1_aplicar_estilo()
 
         self.calendario_card_mes.setText(
             str(
@@ -118894,6 +121947,7 @@ class SistemaEstudos(QMainWindow):
             formato_hoje.setFontWeight(int(QFont.Weight.Bold))
             self.calendario_revisoes.setDateTextFormat(hoje, formato_hoje)
             self.datas_formatadas_calendario.add(hoje)
+        self.calendario_revisoes.updateCells()
 
     def atualizar_calendario_dia(self):
         if not hasattr(self, "tabela_calendario"):
@@ -118973,9 +122027,9 @@ class SistemaEstudos(QMainWindow):
                                            item_revisoes, item_percentual,
                                            item_importancia, item_situacao)):
                 self.tabela_calendario.setItem(linha, coluna, item)
-            estrelas = IndicadorEstrelasFila(importancia)
+            estrelas = self._calendar_m1_stars_class(importancia)
             self.tabela_calendario.setCellWidget(linha, 4, estrelas)
-            self.tabela_calendario.setRowHeight(linha, 34)
+            self.tabela_calendario.setRowHeight(linha, 38 if self.calendario_revisoes.mineral_m1 else 34)
 
         self.tabela_calendario.setSortingEnabled(True)
         # A seleção fica explícita; não iniciar ações automaticamente sobre a 1ª linha.
@@ -119150,20 +122204,25 @@ class SistemaEstudos(QMainWindow):
             self.atualizar_calendario()
 
     def criar_tela_relatorios(self):
+        from PySide6.QtCore import QPointF
         tela = QWidget()
 
         layout = QVBoxLayout(
             tela
         )
 
-        layout.setContentsMargins(18, 11, 18, 12)
-        layout.setSpacing(7)
+        tela.setObjectName("vighnaReportsM1")
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(4)
 
         # ====================================================
         # CABEÇALHO
         # ====================================================
 
-        cabecalho = QHBoxLayout()
+        cabecalho_frame = QFrame(tela)
+        cabecalho_frame.setObjectName("reportM1Header")
+        cabecalho = QHBoxLayout(cabecalho_frame)
+        cabecalho.setContentsMargins(9, 4, 9, 4)
         cabecalho.setSpacing(
             10
         )
@@ -119200,7 +122259,7 @@ class SistemaEstudos(QMainWindow):
         )
 
         subtitulo = QLabel(
-            "Analise seu volume de estudo, desempenho e evolução em períodos específicos."
+            "Inteligência estratégica · desempenho e atividade por período"
         )
         subtitulo.setObjectName(
             "pageSubtitle"
@@ -119267,41 +122326,29 @@ class SistemaEstudos(QMainWindow):
         botao_historico_v2.clicked.connect(self.abrir_historico_academico_v2)
         cabecalho.addWidget(botao_historico_v2, 0, Qt.AlignVCenter)
 
-        layout.addLayout(
-            cabecalho
-        )
+        layout.addWidget(cabecalho_frame)
 
-        # Nota de proveniência acessível, mas recolhida por padrão.
-        self.rel_detalhes_dados = QPushButton("Dados e limitações  ▸")
-        self.rel_detalhes_dados.setObjectName("subtleButton")
-        self.rel_detalhes_dados.setToolTip(
-            "Entenda a origem dos indicadores e o alcance dos dados legados."
-        )
-        self.rel_detalhes_dados.setFixedHeight(26)
-        self.rel_detalhes_dados.setMaximumWidth(178)
-        aviso = QLabel(
+        # Informação de proveniência em diálogo, sem consumir altura permanente.
+        self.rel_detalhes_dados = QPushButton("?")
+        self.rel_detalhes_dados.setFixedWidth(34)
+        self.rel_detalhes_dados.setAccessibleName("Dados e limitações")
+        self.rel_detalhes_dados.setObjectName("toolbarButton")
+        self.rel_detalhes_dados.setFixedHeight(34)
+        self.rel_detalhes_dados.setToolTip("Origem dos indicadores e alcance dos dados legados.")
+        aviso_texto = (
             "Resumo e abas por disciplina/tópico/dia: revisões detalhadas registradas "
             "no programa. Estratégico: tentativas de questões registradas nas baterias. "
-            "Essas fontes podem produzir totais diferentes e não devem ser somadas. "
+            "Essas fontes podem produzir totais diferentes e não devem ser somadas.\n\n"
             "Registros anteriores sem perfil identificado podem depender da associação "
             "atual ao perfil; revisões antigas importadas do Excel sem data específica "
-            "não entram nos filtros por período. Tempo efetivo: somente baterias "
-            "concluídas desde a ativação do contador, com pausas descontadas."
+            "não entram nos filtros por período.\n\n"
+            "Tempo efetivo: baterias concluídas com pausas descontadas e revisões manuais "
+            "elegíveis, conforme o filtro de origem do relatório diário."
         )
-        aviso.setObjectName("infoNotice")
-        aviso.setWordWrap(True)
-        aviso.setVisible(False)
         self.rel_detalhes_dados.clicked.connect(
-            lambda checked=False: (
-                aviso.setVisible(not aviso.isVisible()),
-                self.rel_detalhes_dados.setText(
-                    "Dados e limitações  ▾" if aviso.isVisible()
-                    else "Dados e limitações  ▸"
-                ),
-            )
+            lambda checked=False: QMessageBox.information(tela, "Dados e limitações", aviso_texto)
         )
-        layout.addWidget(self.rel_detalhes_dados, 0, Qt.AlignLeft)
-        layout.addWidget(aviso)
+        cabecalho.insertWidget(cabecalho.count() - 2, self.rel_detalhes_dados, 0, Qt.AlignVCenter)
 
         # ====================================================
         # FILTROS
@@ -119316,10 +122363,10 @@ class SistemaEstudos(QMainWindow):
             barra_filtros
         )
         filtros.setContentsMargins(
-            10,
-            8,
-            10,
-            8
+            9,
+            4,
+            9,
+            4
         )
         filtros.setSpacing(
             8
@@ -119461,6 +122508,7 @@ class SistemaEstudos(QMainWindow):
             Qt.AlignVCenter
         )
 
+        self.rotulo_periodo_relatorio.hide()  # Datas já estão nos controles.
         layout.addWidget(
             barra_filtros
         )
@@ -119553,162 +122601,71 @@ class SistemaEstudos(QMainWindow):
 
         layout.addLayout(grade)
         self.rel_rotulo_fonte = QLabel(
-            "Resumo: revisões detalhadas do perfil · Estratégico: tentativas das baterias"
+            "Resumo · revisões detalhadas do perfil"
         )
         self.rel_rotulo_fonte.setObjectName("mutedLabel")
         self.rel_rotulo_fonte.setToolTip(
             "Questões e acertos das revisões não equivalem necessariamente "
             "às tentativas individuais. Consulte Dados e limitações."
         )
-        layout.addWidget(self.rel_rotulo_fonte)
+        linha_fontes = QHBoxLayout()
+        linha_fontes.setSpacing(6)
+        linha_fontes.addWidget(self.rel_rotulo_fonte)
+        linha_fontes.addStretch(1)
+        layout.addLayout(linha_fontes)
 
         # ====================================================
-        # COMPARAÇÃO COM O PERÍODO ANTERIOR
+        # COMPARAÇÃO INTEGRADA AOS SEIS INDICADORES
         # ====================================================
-
-        comparacao = QFrame()
-        comparacao.setObjectName(
-            "comparisonPanel"
+        self.rotulo_periodo_anterior = QLabel("—")
+        self.rotulo_periodo_anterior.setObjectName("mutedLabel")
+        linha_fontes.addWidget(QLabel("Comparação:"))
+        linha_fontes.addWidget(self.rotulo_periodo_anterior)
+        self.comparacao_relatorio = QLabel(tela)
+        self.comparacao_relatorio.hide()
+        _report_cards = (
+            (self.rel_card_questoes, "activity", "◈", "Questões nas revisões"),
+            (self.rel_card_acertos, "positive", "✓", "Acertos nas revisões"),
+            (self.rel_card_percentual, "positive", "◎", "Desempenho das revisões"),
+            (self.rel_card_revisoes, "activity", "↻", "Revisões detalhadas"),
+            (self.rel_card_topicos, "mastery", "◇", "Tópicos revisados"),
+            (self.rel_card_disciplinas, "coverage", "▤", "Disciplinas revisadas"),
         )
-
-        comparacao_layout = QVBoxLayout(
-            comparacao
-        )
-        comparacao_layout.setContentsMargins(10, 5, 10, 6)
-        comparacao_layout.setSpacing(3)
-
-        linha_comparacao_titulo = QHBoxLayout()
-
-        titulo_comparacao = QLabel(
-            "Comparação com o período anterior"
-        )
-        titulo_comparacao.setObjectName(
-            "sectionTitle"
-        )
-
-        self.rotulo_periodo_anterior = QLabel(
-            "—"
-        )
-        self.rotulo_periodo_anterior.setObjectName(
-            "mutedLabel"
-        )
-
-        linha_comparacao_titulo.addWidget(
-            titulo_comparacao
-        )
-        linha_comparacao_titulo.addStretch()
-        linha_comparacao_titulo.addWidget(
-            self.rotulo_periodo_anterior
-        )
-
-        comparacao_layout.addLayout(
-            linha_comparacao_titulo
-        )
-
-        comparacao_grade = QGridLayout()
-        comparacao_grade.setHorizontalSpacing(
-            9
-        )
-        comparacao_grade.setVerticalSpacing(
-            0
-        )
-
-        for coluna in range(
-            3
-        ):
-            comparacao_grade.setColumnStretch(
-                coluna,
-                1
-            )
-
-        def criar_comparador(
-            titulo_indicador
-        ):
-            quadro = QFrame()
-            quadro.setObjectName(
-                "comparisonMetric"
-            )
-
-            quadro_layout = QVBoxLayout(
-                quadro
-            )
-            quadro_layout.setContentsMargins(8, 2, 8, 3)
-            quadro_layout.setSpacing(
-                1
-            )
-
-            rotulo = QLabel(
-                titulo_indicador
-            )
-            rotulo.setObjectName(
-                "metricLabel"
-            )
-
-            valor = QLabel(
-                "—"
-            )
-            valor.setObjectName(
-                "comparisonValue"
-            )
-            valor.setAlignment(
-                Qt.AlignLeft | Qt.AlignVCenter
-            )
-
-            quadro_layout.addWidget(
-                rotulo
-            )
-            quadro_layout.addWidget(
-                valor
-            )
-
-            return quadro, valor
-
-        quadro, self.rel_comp_questoes = (
-            criar_comparador(
-                "Questões nas revisões"
-            )
-        )
-        comparacao_grade.addWidget(
-            quadro,
-            0,
-            0
-        )
-
-        quadro, self.rel_comp_revisoes = (
-            criar_comparador(
-                "Revisões"
-            )
-        )
-        comparacao_grade.addWidget(
-            quadro,
-            0,
-            1
-        )
-
-        quadro, self.rel_comp_desempenho = (
-            criar_comparador(
-                "Desempenho das revisões"
-            )
-        )
-        comparacao_grade.addWidget(
-            quadro,
-            0,
-            2
-        )
-
-        comparacao_layout.addLayout(
-            comparacao_grade
-        )
-
-        # Mantido por compatibilidade interna; não é mais exibido.
-        self.comparacao_relatorio = QLabel()
-        self.comparacao_relatorio.setVisible(
-            False
-        )
-
-        layout.addWidget(
-            comparacao
-        )
+        _report_deltas = []
+        for _valor, _kind, _glyph, _hint in _report_cards:
+            _card = _valor.parentWidget()
+            _card.setObjectName("reportM1Metric")
+            _card.setProperty("reportKind", _kind)
+            _card.setToolTip(_hint + " · fonte: revisões detalhadas")
+            _card_layout = _card.layout()
+            _card_layout.setContentsMargins(10, 3, 10, 3)
+            _card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+            _card_layout.setSpacing(1)
+            _titulo = _card_layout.takeAt(0).widget()
+            _titulo.setObjectName("reportM1MetricTitle")
+            _linha = QHBoxLayout()
+            _linha.setSpacing(3)
+            _linha.addWidget(_titulo)
+            _linha.addStretch(1)
+            _icone = QLabel(_glyph)
+            _icone.setFixedSize(24, 24); _icone.setAlignment(Qt.AlignCenter)
+            _icone.setObjectName("reportM1MetricGlyph")
+            _linha.addWidget(_icone)
+            _card_layout.insertLayout(0, _linha)
+            _valor.setObjectName("reportM1MetricValue")
+            _delta = QLabel("—")
+            _delta.setObjectName("comparisonValue")
+            _delta.setToolTip("Variação em relação ao período anterior equivalente.")
+            _card_layout.addWidget(_delta)
+            _report_deltas.append(_delta)
+        self.rel_comp_questoes = _report_deltas[0]
+        self.rel_comp_desempenho = _report_deltas[2]
+        self.rel_comp_revisoes = _report_deltas[3]
+        self.rel_comp_revisoes.setObjectName("reportM1NeutralDelta")
+        self.rel_comp_questoes.setObjectName("reportM1NeutralDelta")
+        for _i in (1, 4, 5):
+            _report_deltas[_i].setText(" ")
+            _report_deltas[_i].setToolTip("")
 
         # ====================================================
         # ABAS DE DETALHAMENTO
@@ -119740,168 +122697,138 @@ class SistemaEstudos(QMainWindow):
             0
         )
 
-        scroll_estrategico = QScrollArea()
-        scroll_estrategico.setObjectName(
-            "strategicReportScroll"
-        )
-        scroll_estrategico.setWidgetResizable(
-            True
-        )
-        scroll_estrategico.setFrameShape(
-            QFrame.NoFrame
-        )
+        estrategia = lay_estrategico
+        estrategia.setContentsMargins(8, 7, 8, 7)
+        estrategia.setSpacing(6)
 
-        conteudo_estrategico = QWidget()
-        conteudo_estrategico.setObjectName(
-            "strategicReportContent"
-        )
-
-        estrategia = QVBoxLayout(
-            conteudo_estrategico
-        )
-        estrategia.setContentsMargins(
-            14,
-            14,
-            14,
-            16
-        )
-        estrategia.setSpacing(
-            12
-        )
+        def _report_page(tabs, nome):
+            area = QScrollArea()
+            area.setObjectName("reportM1InnerScroll")
+            area.setWidgetResizable(True)
+            area.setFrameShape(QFrame.NoFrame)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            content = QWidget()
+            content.setObjectName("reportM1InnerContent")
+            corpo = QVBoxLayout(content)
+            corpo.setContentsMargins(5, 5, 5, 5)
+            corpo.setSpacing(7)
+            area.setWidget(content)
+            tabs.addTab(area, nome)
+            return corpo
 
         cab_estrategico = QHBoxLayout()
-        textos_estrategico = QVBoxLayout()
-        textos_estrategico.setSpacing(2)
+        titulo_estrategico = QLabel("Inteligência estratégica")
+        titulo_estrategico.setObjectName("strategicReportTitle")
+        descricao_estrategico = QLabel("Tentativas das baterias · preparação, evidência e ações")
+        descricao_estrategico.setObjectName("strategicReportSubtitle")
+        cab_estrategico.addWidget(titulo_estrategico)
+        cab_estrategico.addSpacing(12)
+        cab_estrategico.addWidget(descricao_estrategico)
+        cab_estrategico.addStretch(1)
+        estrategia.addLayout(cab_estrategico)
+        abas_estrategia = QTabWidget()
+        abas_estrategia.setObjectName("reportM1StrategicTabs")
+        abas_estrategia.setDocumentMode(False)
+        abas_estrategia.tabBar().setDrawBase(False)
+        self.abas_relatorios.tabBar().setDrawBase(False)
+        panorama_layout = _report_page(abas_estrategia, "Panorama")
+        evolucao_layout = _report_page(abas_estrategia, "Evolução")
+        decisao_layout = _report_page(abas_estrategia, "Riscos e ações")
+        preparacao_layout = _report_page(abas_estrategia, "Disciplinas")
+        estrategia.addWidget(abas_estrategia, 1)
 
-        titulo_estrategico = QLabel(
-            "Leitura estratégica"
-        )
-        titulo_estrategico.setObjectName(
-            "strategicReportTitle"
-        )
+        class _ReportDomainRing(QWidget):
+            def __init__(ring, parent=None):
+                super().__init__(parent)
+                ring.value = None
+                ring.accent = "#A5A3D3"
+                ring.track = "#294452"
+                ring.ink = "#B0C2D0"
+                ring.setFixedSize(166, 166)
+                ring.setAccessibleName("Domínio médio, escala de 0 a 100")
 
-        descricao_estrategico = QLabel(
-            "Transforma domínio, desempenho, erros, simulados e recência em riscos e próximas ações."
-        )
-        descricao_estrategico.setObjectName(
-            "strategicReportSubtitle"
-        )
-        descricao_estrategico.setWordWrap(True)
+            def setMetric(ring, value):
+                ring.value = value
+                ring.setToolTip("Sem evidência suficiente" if value is None else f"Domínio médio: {value:.1f}/100")
+                ring.update()
 
-        textos_estrategico.addWidget(
-            titulo_estrategico
-        )
-        textos_estrategico.addWidget(
-            descricao_estrategico
-        )
+            def paintEvent(ring, event):
+                p = QPainter(ring)
+                p.setRenderHint(QPainter.Antialiasing)
+                r = QRectF(22, 22, ring.width()-44, ring.height()-44)
+                import math
+                cx, cy = ring.width()/2, ring.height()/2
+                p.setPen(QPen(QColor(ring.track), 1))
+                for i in range(60):
+                    a = i * math.pi / 30
+                    p.drawLine(QPointF(cx+69*math.sin(a), cy-69*math.cos(a)), QPointF(cx+(78 if i%5==0 else 73)*math.sin(a), cy-(78 if i%5==0 else 73)*math.cos(a)))
+                p.setPen(QPen(QColor(ring.track), 8))
+                p.drawEllipse(r)
+                if ring.value is not None:
+                    pen = QPen(QColor(ring.accent), 8)
+                    pen.setCapStyle(Qt.RoundCap)
+                    p.setPen(pen)
+                    p.drawArc(r, 90*16, -int(360*16*ring.value/100))
+                p.setPen(QColor(ring.accent))
+                font = p.font(); font.setPixelSize(30); font.setBold(True); p.setFont(font)
+                p.drawText(QRectF(0, 55, ring.width(), 44), Qt.AlignCenter, "—" if ring.value is None else f"{ring.value:.0f}")
+                font.setPixelSize(10); font.setBold(False); p.setFont(font); p.setPen(QColor(ring.ink))
+                p.drawText(QRectF(0, 98, ring.width(), 18), Qt.AlignCenter, "DOMÍNIO / 100")
+                p.end()
 
-        cab_estrategico.addLayout(
-            textos_estrategico
-        )
-        cab_estrategico.addStretch()
+        def _report_bar(kind):
+            barra = QProgressBar()
+            barra.setObjectName("reportM1Bar")
+            barra.setProperty("reportKind", kind)
+            barra.setRange(0, 1000)
+            barra.setValue(0)
+            barra.setTextVisible(False)
+            barra.setFixedHeight(7)
+            return barra
 
-        botao_treino_relatorio = QPushButton(
-            "Montar treino"
-        )
-        botao_treino_relatorio.setObjectName(
-            "adaptiveDashboardButton"
-        )
-        botao_treino_relatorio.setFixedHeight(34)
-        botao_treino_relatorio.clicked.connect(
-            self.abrir_treino_adaptativo
-        )
 
-        botao_simulado_relatorio = QPushButton(
-            "Simulado"
-        )
-        botao_simulado_relatorio.setObjectName(
-            "mockExamDashboardButton"
-        )
-        botao_simulado_relatorio.setFixedHeight(34)
-        botao_simulado_relatorio.clicked.connect(
-            self.abrir_simulado
-        )
+        # Dois painéis complementares, sem duplicar o número do anel.
+        def _report_panel(title):
+            panel = QFrame(); panel.setObjectName("strategicReportPanel")
+            body = QVBoxLayout(panel); body.setContentsMargins(13, 10, 13, 10); body.setSpacing(7)
+            label = QLabel(title); label.setObjectName("strategicReportSectionTitle"); label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed); body.addWidget(label)
+            return panel, body
 
-        cab_estrategico.addWidget(
-            botao_treino_relatorio,
-            0,
-            Qt.AlignVCenter
-        )
-        cab_estrategico.addWidget(
-            botao_simulado_relatorio,
-            0,
-            Qt.AlignVCenter
-        )
+        def _report_metric(title, parent, kind):
+            group = QFrame(); group.setObjectName("reportM3MetricGroup"); group.setProperty("reportKind", kind)
+            group.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+            body = QVBoxLayout(group); body.setContentsMargins(0, 0, 0, 0); body.setSpacing(3)
+            label = QLabel(title); label.setObjectName("strategicMetricTitle")
+            value = QLabel("—"); value.setObjectName("strategicMetricValue")
+            detail = QLabel("—"); detail.setObjectName("strategicMetricDetail"); detail.setWordWrap(True)
+            body.addWidget(label); body.addWidget(value); body.addWidget(detail)
+            parent.addWidget(group)
+            return body, value, detail
 
-        estrategia.addLayout(
-            cab_estrategico
-        )
-
-        # Situação atual — quatro indicadores.
-        grade_estrategica = QGridLayout()
-        grade_estrategica.setHorizontalSpacing(9)
-        grade_estrategica.setVerticalSpacing(0)
-        for coluna in range(4):
-            grade_estrategica.setColumnStretch(coluna, 1)
-
-        def criar_card_estrategico(titulo_card):
-            card = QFrame()
-            card.setObjectName(
-                "strategicMetricCard"
-            )
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(
-                13,
-                10,
-                13,
-                11
-            )
-            card_layout.setSpacing(2)
-
-            rotulo = QLabel(titulo_card)
-            rotulo.setObjectName(
-                "strategicMetricTitle"
-            )
-
-            valor = QLabel("—")
-            valor.setObjectName(
-                "strategicMetricValue"
-            )
-
-            detalhe = QLabel("—")
-            detalhe.setObjectName(
-                "strategicMetricDetail"
-            )
-            detalhe.setWordWrap(True)
-
-            card_layout.addWidget(rotulo)
-            card_layout.addWidget(valor)
-            card_layout.addWidget(detalhe)
-            return card, valor, detalhe
-
-        card, self.rel_estrategico_preparacao, self.rel_estrategico_preparacao_detalhe = (
-            criar_card_estrategico("Estado de preparação")
-        )
-        grade_estrategica.addWidget(card, 0, 0)
-
-        card, self.rel_estrategico_dominio, self.rel_estrategico_dominio_detalhe = (
-            criar_card_estrategico("Domínio médio")
-        )
-        grade_estrategica.addWidget(card, 0, 1)
-
-        card, self.rel_estrategico_desempenho, self.rel_estrategico_desempenho_detalhe = (
-            criar_card_estrategico("Desempenho no período")
-        )
-        grade_estrategica.addWidget(card, 0, 2)
-
-        card, self.rel_estrategico_cobertura, self.rel_estrategico_cobertura_detalhe = (
-            criar_card_estrategico("Cobertura com evidência")
-        )
-        grade_estrategica.addWidget(card, 0, 3)
-
-        estrategia.addLayout(
-            grade_estrategica
-        )
+        panorama_row = QHBoxLayout(); panorama_row.setSpacing(8)
+        panel, body = _report_panel("Estado da preparação acadêmica")
+        row = QHBoxLayout(); row.setSpacing(16)
+        self._report_m1_ring = _ReportDomainRing(panel)
+        row.addWidget(self._report_m1_ring, 0, Qt.AlignVCenter)
+        right = QVBoxLayout(); right.setSpacing(12); right.addStretch(1)
+        _, self.rel_estrategico_preparacao, self.rel_estrategico_preparacao_detalhe = _report_metric("Estado de preparação", right, "positive")
+        _, self.rel_estrategico_dominio, self.rel_estrategico_dominio_detalhe = _report_metric("Base do domínio", right, "mastery")
+        self.rel_estrategico_dominio.hide()  # O valor é apresentado no anel.
+        right.addStretch(1)
+        row.addLayout(right, 1); body.addLayout(row, 1)
+        panorama_row.addWidget(panel, 1)
+        panel, body = _report_panel("Desempenho e cobertura")
+        body.addStretch(1)
+        metric, self.rel_estrategico_desempenho, self.rel_estrategico_desempenho_detalhe = _report_metric("Desempenho no período", body, "positive")
+        self._report_m1_performance = _report_bar("positive"); metric.addWidget(self._report_m1_performance)
+        metric, self.rel_estrategico_cobertura, self.rel_estrategico_cobertura_detalhe = _report_metric("Cobertura com evidência", body, "coverage")
+        self._report_m1_coverage = _report_bar("coverage"); metric.addWidget(self._report_m1_coverage)
+        body.addStretch(1)
+        panorama_row.addWidget(panel, 1)
+        panorama_layout.addLayout(panorama_row, 1)
+        _panorama_note = QLabel("Domínio, cobertura e desempenho são dimensões diferentes. Consulte Dados e limitações.")
+        _panorama_note.setObjectName("strategicReportMuted"); _panorama_note.setWordWrap(True)
+        panorama_layout.addWidget(_panorama_note)
 
         # Evolução no período.
         painel_evolucao = QFrame()
@@ -119983,16 +122910,61 @@ class SistemaEstudos(QMainWindow):
         grade_evolucao.addWidget(quadro, 0, 2)
 
         quadro, self.rel_estrategico_maior_queda = criar_evolucao_item(
-            "Maior queda"
+            "Menor variação"
         )
         grade_evolucao.addWidget(quadro, 0, 3)
 
         painel_evolucao_layout.addLayout(
             grade_evolucao
         )
-        estrategia.addWidget(
-            painel_evolucao
-        )
+        evolucao_layout.addWidget(painel_evolucao)
+        compare_row = QHBoxLayout(); compare_row.setSpacing(8)
+        _volume_panel, _volume_layout = _report_panel("Volume de questões · comparação direta")
+        _performance_panel, _performance_layout = _report_panel("Desempenho · comparação direta")
+        class _ReportM3Compare(QWidget):
+            def __init__(chart, mode, parent=None):
+                super().__init__(parent); chart.mode=mode; chart.values=(None,None); chart.setMinimumHeight(128)
+                chart.setAccessibleName('Comparação de desempenho' if mode=='percent' else 'Comparação de volume')
+            def setValues(chart, previous, current):
+                import math
+                def valid(v):
+                    try:
+                        n=float(v)
+                        return n if math.isfinite(n) and n>=0 and (chart.mode!='percent' or n<=100) else None
+                    except (ValueError,TypeError,OverflowError): return None
+                chart.values=(valid(previous),valid(current))
+                chart.setToolTip('Valores da fonte estratégica; os percentuais e a variação são arredondados separadamente.')
+                chart.update()
+            def paintEvent(chart, event):
+                from PySide6.QtCore import QRectF
+                import math
+                c=tela._report_m2_colors; p=QPainter(chart); p.setRenderHint(QPainter.Antialiasing)
+                font=p.font(); font.setPixelSize(11); p.setFont(font); fm=p.fontMetrics()
+                def fmt(v):
+                    if v is None: return '—'
+                    return f'{v:.1f}%'.replace('.',',') if chart.mode=='percent' else f'{int(v):,}'.replace(',','.')
+                if chart.mode=='percent': ticks=[0,25,50,75,100]
+                else:
+                    m=max((v for v in chart.values if v is not None),default=0)
+                    raw=max(1,m/4); power=10**math.floor(math.log10(raw)); step=math.ceil(next(k*power for k in (1,2,2.5,5,10) if k*power>=raw)); ticks=[i*step for i in range(max(1,math.ceil(m/step))+1)]
+                left=max(fm.horizontalAdvance(fmt(v)) for v in ticks)+14; right=chart.width()-12
+                top=fm.height()+9; bottom=chart.height()-fm.height()-9; h=bottom-top; w=right-left
+                if h<15 or w<50: p.end(); return
+                for tick in ticks:
+                    y=bottom-tick/ticks[-1]*h; p.setPen(QColor(c['border'])); p.drawLine(QPointF(left,y),QPointF(right,y)); p.setPen(QColor(c['muted'])); p.drawText(QRectF(0,y-fm.height()/2,left-5,fm.height()),Qt.AlignRight|Qt.AlignVCenter,fmt(tick))
+                for i,(label,value) in enumerate(zip(('Anterior','Atual'),chart.values)):
+                    x=left+w*(.25+.5*i); bw=min(90,w*.23); color=c['muted' if i==0 else 'jade' if chart.mode=='percent' else 'cyan']; bh=0 if value is None else h*value/ticks[-1]
+                    if value is not None and bh>0:
+                        p.setPen(Qt.NoPen); p.setBrush(QColor(color)); p.drawRoundedRect(QRectF(x-bw/2,bottom-bh,bw,bh),3,3)
+                    p.setPen(QColor(color)); p.drawText(QRectF(x-w/4,bottom-bh-fm.height()-2,w/2,fm.height()),Qt.AlignCenter,fmt(value))
+                    p.setPen(QColor(c['muted'])); p.drawText(QRectF(x-w/4,bottom+3,w/2,fm.height()),Qt.AlignCenter,label)
+                p.end()
+        self._report_m3_volume = _ReportM3Compare('count', _volume_panel)
+        self._report_m3_performance = _ReportM3Compare('percent', _performance_panel)
+        _volume_layout.addWidget(self._report_m3_volume,1)
+        _performance_layout.addWidget(self._report_m3_performance,1)
+        compare_row.addWidget(_performance_panel, 1); compare_row.addWidget(_volume_panel, 1)
+        evolucao_layout.addLayout(compare_row, 1)
 
         # Riscos e próximas ações.
         grade_decisao = QGridLayout()
@@ -120075,9 +123047,8 @@ class SistemaEstudos(QMainWindow):
             0,
             1
         )
-        estrategia.addLayout(
-            grade_decisao
-        )
+        decisao_layout.addLayout(grade_decisao)
+        decisao_layout.addStretch(1)
 
         # Estado por disciplina.
         painel_disciplinas = QFrame()
@@ -120142,32 +123113,110 @@ class SistemaEstudos(QMainWindow):
             0,
             QHeaderView.Stretch
         )
-        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(1, 130)
-        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(2, 90)
-        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(3, 105)
-        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(4, 95)
-        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(5, 90)
+        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(1, 190)
+        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(2, 128)
+        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(3, 150)
+        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(4, 140)
+        self.tabela_relatorio_estrategico_disciplinas.setColumnWidth(5, 105)
         self.tabela_relatorio_estrategico_disciplinas.setMinimumHeight(180)
-        self.tabela_relatorio_estrategico_disciplinas.setMaximumHeight(300)
+        self.tabela_relatorio_estrategico_disciplinas.setMaximumHeight(16777215)
 
         disciplinas_layout.addWidget(
             self.tabela_relatorio_estrategico_disciplinas
         )
-        estrategia.addWidget(
-            painel_disciplinas
-        )
-
-        scroll_estrategico.setWidget(
-            conteudo_estrategico
-        )
-        lay_estrategico.addWidget(
-            scroll_estrategico
-        )
+        preparacao_layout.addWidget(painel_disciplinas, 1)
 
         self.abas_relatorios.addTab(
             aba_estrategico,
             "Estratégico"
         )
+
+        def _report_m1_style():
+            claro = normalizar_tema(self.tema_atual) == "claro"
+            if claro:
+                c = dict(bg="#EEF3F7", panel="#FFFFFF", border="#BCCDD8", ink="#173044", muted="#536D80", active="#DCEBF0", cyan="#246E85", jade="#236C58", gold="#856321", amethyst="#62578E", coral="#A44848", track="#DDE6ED")
+            else:
+                c = dict(bg="#091421", panel="#102331", border="#294452", ink="#E5EFF5", muted="#B0C2D0", active="#1C3D4B", cyan="#5EABC0", jade="#A8E9D6", gold="#E5C88E", amethyst="#A5A3D3", coral="#EFA59B", track="#294452")
+            css = """
+            QWidget#vighnaReportsM1, QWidget#reportM1InnerContent { background: $bg; }
+            QFrame#reportM1Header, QFrame#filterBar, QFrame#reportM1Metric, QFrame#strategicMetricCard, QFrame#strategicReportPanel, QFrame#strategicEvolutionItem { background: $panel; border: 1px solid $border; border-radius: 8px; }
+            QLabel#pageTitle { color: $ink; font-size: 23px; font-weight: 700; }
+            QLabel#pageSubtitle, QLabel#mutedLabel, QLabel#reportPeriodLabel, QLabel#fieldLabel, QLabel#strategicReportSubtitle, QLabel#strategicReportMuted, QLabel#strategicMetricDetail, QLabel#reportM1MetricTitle { color: $muted; font-size: 11px; background: transparent; }
+            QLabel#profileBadge { background: $panel; border: 1px solid $border; border-radius: 6px; padding: 0 10px; color: $ink; }
+            QLabel#reportM1MetricValue { color: $ink; font-size: 22px; font-weight: 700; background: transparent; }
+            QLabel#reportM1MetricGlyph { color: $cyan; font-size: 19px; background: transparent; }
+            QLabel#comparisonValue, QLabel#reportM1NeutralDelta { font-size: 11px; color: $muted; font-weight: 600; background: transparent; }
+            QLabel#comparisonValue[reportTrend="positive"], QLabel#strategicEvolutionValue[trend="positive"] { color: $jade; }
+            QLabel#comparisonValue[reportTrend="negative"], QLabel#strategicEvolutionValue[trend="negative"] { color: $coral; }
+            QFrame[reportKind="activity"] QLabel#reportM1MetricValue { color: $cyan; }
+            QFrame[reportKind="positive"] QLabel#reportM1MetricValue, QFrame[reportKind="positive"] QLabel#strategicMetricValue { color: $jade; }
+            QFrame[reportKind="mastery"] QLabel#reportM1MetricValue, QFrame[reportKind="mastery"] QLabel#strategicMetricValue { color: $amethyst; }
+            QFrame[reportKind="coverage"] QLabel#reportM1MetricValue, QFrame[reportKind="coverage"] QLabel#strategicMetricValue { color: $gold; }
+            QFrame#reportM3MetricGroup { background: transparent; border: 0; }
+            QLabel#strategicMetricValue { font-size: 27px; font-weight: 700; background: transparent; }
+            QLabel#strategicMetricValue[prepState="good"], QLabel#strategicMetricValue[prepState="strong"] { color: $jade; }
+            QLabel#strategicMetricValue[prepState="attention"] { color: $coral; }
+            QLabel#strategicMetricValue[prepState="building"] { color: $gold; }
+            QLabel#strategicMetricValue[prepState="insufficient"] { color: $muted; }
+            QLabel#strategicMetricTitle { color: $muted; font-size: 12px; background: transparent; }
+            QLabel#strategicReportTitle, QLabel#strategicReportSectionTitle { color: $ink; font-size: 14px; font-weight: 700; background: transparent; }
+            QLabel#strategicEvolutionValue { color: $ink; font-size: 15px; font-weight: 600; background: transparent; }
+            QLabel#strategicRiskItem, QLabel#strategicActionItem { color: $ink; background: $panel; border: 1px solid $border; border-radius: 5px; padding: 7px; }
+            QLabel#strategicRiskItem[riskLevel="alto"] { border-left: 2px solid $coral; }
+            QLabel#strategicRiskItem[riskLevel="medio"] { border-left: 2px solid $gold; }
+            QLabel#strategicActionItem { border-left: 2px solid $cyan; }
+            QTabWidget#reportTabs::pane, QTabWidget#reportM1StrategicTabs::pane { border: 1px solid $border; border-radius: 5px; background: $bg; top: -1px; }
+            QTabBar { background: $bg; border: 0; }
+            QTabBar::base { border: 0; }
+            QTabBar::tab { color: $muted; background: $panel; border: 1px solid $border; padding: 6px 13px; margin-right: 2px; border-top-left-radius: 5px; border-top-right-radius: 5px; }
+            QTabBar::tab:selected { background: $active; color: $ink; border-bottom: 2px solid $cyan; }
+            QTabBar::tab:hover:!selected { background: $active; }
+            QComboBox, QDateEdit { background: $panel; color: $ink; border: 1px solid $border; border-radius: 5px; padding: 2px 23px 2px 7px; min-height: 0px; }
+            QComboBox { combobox-popup: 0; }
+            QComboBox QAbstractItemView { background: $panel; color: $ink; border: 1px solid $border; outline: 0; selection-background-color: $active; selection-color: $ink; padding: 3px; }
+            QComboBox QAbstractItemView::item { min-height: 25px; padding: 3px 7px; }
+            QComboBox::drop-down, QDateEdit::drop-down { border: 0; width: 22px; background: transparent; }
+            QComboBox::down-arrow, QDateEdit::down-arrow { image: none; }
+            QLineEdit { background: $panel; color: $ink; border: 1px solid $border; border-radius: 6px; padding: 4px 8px; }
+            QLabel#filterCount { background: $panel; color: $muted; border: 1px solid $border; border-radius: 5px; padding: 5px 8px; }
+            QTableWidget#reportM2Table { background: $panel; alternate-background-color: $bg; color: $ink; border: 1px solid $border; border-radius: 5px; selection-background-color: $active; selection-color: $ink; }
+            QTableWidget#reportM2Table QHeaderView::section { background: $panel; color: $muted; border: 0; border-bottom: 1px solid $border; padding: 5px; font-weight: 600; }
+            QScrollBar:vertical { background: $bg; width: 8px; margin: 0; }
+            QScrollBar::handle:vertical { background: $border; min-height: 24px; border-radius: 3px; }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QComboBox:hover, QDateEdit:hover { border-color: $cyan; }
+            QPushButton#toolbarButton, QPushButton#subtleButton, QPushButton#primaryButton, QPushButton#adaptiveDashboardButton, QPushButton#mockExamDashboardButton { background: $panel; color: $ink; border: 1px solid $border; border-radius: 7px; padding: 3px 10px; font-weight: 600; }
+            QPushButton#primaryButton, QPushButton#adaptiveDashboardButton { background: $active; color: $jade; }
+            QPushButton#mockExamDashboardButton { color: $gold; }
+            QPushButton:hover { border-color: $cyan; }
+            QPushButton:disabled { color: $muted; }
+            QScrollArea#reportM1InnerScroll { background: $bg; border: 0; }
+            QProgressBar#reportM1Bar { background: $track; border: 0; border-radius: 3px; }
+            QProgressBar#reportM1Bar::chunk { background: $cyan; border-radius: 3px; }
+            QProgressBar#reportM1Bar[reportKind="positive"]::chunk { background: $jade; }
+            QProgressBar#reportM1Bar[reportKind="coverage"]::chunk { background: $gold; }
+            QProgressBar#reportM1Bar[reportKind="neutral"]::chunk { background: $muted; }
+            QTableWidget#strategicReportTable { background: $panel; alternate-background-color: $bg; color: $ink; border: 1px solid $border; gridline-color: $border; selection-background-color: $active; selection-color: $ink; }
+            QTableWidget#strategicReportTable QHeaderView::section { background: $panel; color: $muted; border: 0; border-bottom: 1px solid $border; padding: 5px; }
+            """
+            # Longer tokens first (e.g. $ink) are replaced literally; no global QSS mutation.
+            for key, value in c.items():
+                css = css.replace("$" + key, value)
+            tela.setStyleSheet(css)
+            self._report_m1_ring.accent = c["amethyst"]
+            self._report_m1_ring.track = c["track"]
+            self._report_m1_ring.ink = c["ink"]
+            self._report_m1_ring.update()
+            tela._report_m2_colors = c
+            self._report_m3_volume.update(); self._report_m3_performance.update()
+            for arrow in getattr(tela,"_report_m3_arrows",()): arrow.update()
+            for widget in getattr(tela, "_report_m2_charts", ()):
+                widget.update()
+            for table in getattr(tela, "_report_m2_tables", ()):
+                table.viewport().update()
+
+        tela._report_m1_style = _report_m1_style
+        _report_m1_style()
 
         # ----------------------------------------------------
         # POR DISCIPLINA
@@ -120587,6 +123636,220 @@ class SistemaEstudos(QMainWindow):
             "Por dia"
         )
 
+        # VighnaReports M2: only presentation of the already populated tables.
+        from PySide6.QtCore import QTimer, QRectF as _ReportRect
+        from PySide6.QtWidgets import QStyledItemDelegate, QStyle, QLayout
+        from ui.relatorios_apresentacao_v1 import ItemOrdenavelRelatorio
+        import math as _report_math
+        _report_role = ItemOrdenavelRelatorio.SORT_ROLE
+
+        def _report_m2_number(value, limit=None):
+            try:
+                n = float(value)
+                return n if _report_math.isfinite(n) and n >= 0 and (limit is None or n <= limit) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def _report_m2_fmt(value, mode):
+            if value is None: return "—"
+            if mode == "percent": return f"{value:.1f}%".replace(".", ",")
+            if mode == "time":
+                mins = int(value)//60
+                h, m = divmod(mins, 60)
+                return f"{h}h {m:02d}min" if h else f"{m}min"
+            return f"{int(value):,}".replace(",", ".")
+
+        def _report_m2_axis(maximum, mode):
+            if mode == "percent": return [0,25,50,75,100]
+            if maximum <= 0: return [0, 1] if mode == "count" else [0, 60]
+            raw = maximum/4
+            if mode == "time":
+                steps = (60,120,300,600,900,1800,2700,3600,5400,7200,10800,14400,21600,43200,86400)
+                step = next((x for x in steps if x >= raw), None)
+                if step is None: step = _report_math.ceil(raw/86400)*86400
+            else:
+                power = 10**_report_math.floor(_report_math.log10(max(raw,1)))
+                step = next(x*power for x in (1,2,2.5,5,10) if x*power >= raw)
+                step = max(1, _report_math.ceil(step))
+            return [i*step for i in range(_report_math.ceil(maximum/step)+1)]
+
+        def _report_m2_value(table, row, col):
+            cell = table.item(row, col)
+            return cell.data(_report_role) if cell is not None else None
+
+        class _ReportBarDelegate(QStyledItemDelegate):
+            def __init__(delegate, table, columns):
+                super().__init__(table); delegate.columns = columns
+            def paint(delegate, painter, option, index):
+                super().paint(painter, option, index)
+                if index.column() not in delegate.columns: return
+                value = _report_m2_number(index.data(_report_role), 100)
+                if value is None: return
+                colors = tela._report_m2_colors
+                r = option.rect.adjusted(7, 0, -7, -3)
+                if r.width() < 12: return
+                painter.save(); painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(colors['track']))
+                painter.drawRoundedRect(_ReportRect(r.left(), r.bottom()-2, r.width(), 3), 1, 1)
+                if value > 0:
+                    painter.setBrush(QColor(colors[delegate.columns[index.column()]]))
+                    painter.drawRoundedRect(_ReportRect(r.left(), r.bottom()-2, r.width()*value/100, 3), 1, 1)
+                painter.restore()
+
+        class _ReportChart(QWidget):
+            # A snapshot of presentation data; no new database access or periodic timer.
+            def __init__(chart, table, kind, parent=None):
+                super().__init__(parent); chart.table=table; chart.kind=kind; chart.rows=[]; chart.page=0
+                chart.mode='count'; chart.page_size=30 if kind=='daily' else 6
+                chart.page_label=None; chart.prev=None; chart.next=None
+                chart.setMinimumHeight(142 if kind=='daily' else 112)
+                chart.setAccessibleName('Gráfico de atividade diária' if kind=='daily' else 'Comparação por disciplina')
+                chart.pending=QTimer(chart); chart.pending.setSingleShot(True); chart.pending.timeout.connect(chart.refresh)
+                model=table.model()
+                model.dataChanged.connect(chart.data_changed)
+                for signal in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged):
+                    signal.connect(chart.schedule)
+                chart.schedule()
+            def data_changed(chart, first, last, roles):
+                if not roles or _report_role in roles or Qt.DisplayRole.value in roles: chart.schedule()
+            def schedule(chart, *_):
+                if not chart.pending.isActive(): chart.pending.start(0)
+            def refresh(chart):
+                table=chart.table; rows=[]
+                for row in range(table.rowCount()):
+                    item=table.item(row,0)
+                    if item is None: continue
+                    label=item.text(); key=item.data(_report_role)
+                    if chart.kind=='daily':
+                        if key is None: continue
+                        q=_report_m2_number(_report_m2_value(table,row,2))
+                        perf=_report_m2_number(_report_m2_value(table,row,4),100)
+                        if q is None or q==0: perf=None
+                        duration=_report_m2_number(_report_m2_value(table,row,5))
+                        rows.append((str(key),label,q,perf,duration))
+                    else:
+                        q=_report_m2_number(_report_m2_value(table,row,2))
+                        perf=_report_m2_number(_report_m2_value(table,row,4),100)
+                        rows.append((str(label).casefold(),label,q,perf,None))
+                rows.sort(key=lambda r:r[0])
+                chart.rows=rows; chart.page=min(chart.page,max(0,(len(rows)-1)//chart.page_size)); chart.sync_page(); chart.update()
+            def sync_page(chart):
+                pages=max(1,(len(chart.rows)+chart.page_size-1)//chart.page_size)
+                if chart.page_label is not None: chart.page_label.setText(f'{chart.page+1}/{pages} · {len(chart.rows)} registros' if pages>1 else f'{len(chart.rows)} registros')
+                if chart.prev is not None: chart.prev.setEnabled(chart.page>0); chart.prev.setVisible(pages>1)
+                if chart.next is not None: chart.next.setEnabled(chart.page+1<pages); chart.next.setVisible(pages>1)
+            def step(chart, offset):
+                chart.page=max(0,min(chart.page+offset,max(0,(len(chart.rows)-1)//chart.page_size))); chart.sync_page(); chart.update()
+            def set_mode(chart, index):
+                chart.mode=('count','percent','time')[index]; chart.update()
+            def paintEvent(chart, event):
+                colors=tela._report_m2_colors; p=QPainter(chart); p.setRenderHint(QPainter.Antialiasing)
+                p.fillRect(chart.rect(),QColor(colors['panel'])); p.setPen(QColor(colors['muted']))
+                font=p.font(); font.setPixelSize(11); p.setFont(font); fm=p.fontMetrics()
+                rows=chart.rows[chart.page*chart.page_size:(chart.page+1)*chart.page_size]
+                if not rows:
+                    p.drawText(chart.rect(),Qt.AlignCenter,'Sem registros no período'); p.end(); return
+                if chart.kind=='discipline':
+                    left=8; right=chart.width()-8; width=right-left; namew=min(width*.29,280)
+                    valuew=100; metricw=(width-namew-18)/2; barw=max(1,metricw-valuew-12)
+                    headerh=fm.height()+3; h=(chart.height()-headerh-3)/len(rows)
+                    qsum=sum(r[2] or 0 for r in chart.rows)
+                    for j,title in enumerate(('Desempenho','Participação no volume')):
+                        x=left+namew+9+j*metricw; p.setPen(QColor(colors['muted'])); p.drawText(_ReportRect(x,0,metricw,headerh),Qt.AlignLeft|Qt.AlignVCenter,title)
+                    for i,(_,name,q,perf,_) in enumerate(rows):
+                        y=headerh+i*h
+                        p.setPen(QColor(colors['muted'])); p.drawText(_ReportRect(left,y,namew,h),Qt.AlignVCenter|Qt.AlignLeft,fm.elidedText(name,Qt.ElideRight,int(namew)))
+                        for j,val,denom,color,mode in ((0,perf,100,'jade','percent'),(1,q,qsum,'cyan','count')):
+                            x=left+namew+9+j*metricw
+                            p.setPen(Qt.NoPen); p.setBrush(QColor(colors['track'])); p.drawRoundedRect(_ReportRect(x,y+h*.4,barw,5),2,2)
+                            if val is not None and denom>0:
+                                p.setBrush(QColor(colors[color])); p.drawRoundedRect(_ReportRect(x,y+h*.4,barw*min(1,val/denom),5),2,2)
+                            text=_report_m2_fmt(val,mode)
+                            if j==1 and val is not None and denom>0: text += ' · '+_report_m2_fmt(100*val/denom,'percent')
+                            p.setPen(QColor(colors[color])); p.drawText(_ReportRect(x+barw+4,y,valuew,h),Qt.AlignVCenter|Qt.AlignRight,text)
+                    p.end(); return
+                col={'count':2,'percent':3,'time':4}[chart.mode]
+                vals=[r[col] for r in rows]; ticks=_report_m2_axis(max((v for v in vals if v is not None),default=0),chart.mode)
+                labels=[_report_m2_fmt(t,chart.mode) for t in ticks]; left=max(fm.horizontalAdvance(x) for x in labels)+14
+                top=fm.height()/2+5; bottom=chart.height()-fm.height()-12; right=chart.width()-max(12,fm.horizontalAdvance("00/00")/2+4); usable=right-left; height=bottom-top; maximum=ticks[-1]
+                if usable<20 or height<20: p.end(); return
+                for tick,label in zip(ticks,labels):
+                    y=bottom-tick/maximum*height; p.setPen(QColor(colors['border'])); p.drawLine(QPointF(left,y),QPointF(right,y))
+                    p.setPen(QColor(colors['muted'])); p.drawText(_ReportRect(0,y-8,left-5,16),Qt.AlignRight|Qt.AlignVCenter,label)
+                gap=usable/len(rows); bw=min(26,max(1,gap*.62)); step=max(1,_report_math.ceil(45/gap))
+                for i,(_,name,*_) in enumerate(rows):
+                    x=left+(i+.5)*gap; v=vals[i]
+                    if v is not None and v>0:
+                        p.setPen(Qt.NoPen); p.setBrush(QColor(colors['jade' if chart.mode=='percent' else 'gold' if chart.mode=='time' else 'cyan']))
+                        bh=v/maximum*height; p.drawRoundedRect(_ReportRect(x-bw/2,bottom-bh,bw,bh),1.5,1.5)
+                    if i%step==0:
+                        p.setPen(QColor(colors['muted'])); p.drawText(_ReportRect(x-22,bottom+4,44,16),Qt.AlignCenter,name[:5])
+                p.end()
+
+        def _report_chart_controls(chart, body, daily=False):
+            row=QHBoxLayout(); row.setSpacing(5)
+            label=QLabel('Volume, desempenho e tempo' if daily else 'Desempenho e participação no total'); label.setObjectName('strategicReportMuted'); row.addWidget(label,1)
+            if daily:
+                mode=QComboBox(); mode.addItems(['Volume de questões','Desempenho','Tempo efetivo']); mode.setFixedHeight(30); mode.setMinimumWidth(175); mode.currentIndexChanged.connect(chart.set_mode); row.addWidget(mode)
+            chart.page_label=QLabel('—'); chart.page_label.setObjectName('strategicReportMuted'); row.addWidget(chart.page_label)
+            for symbol, delta, prop in (('‹',-1,'prev'),('›',1,'next')):
+                button=QPushButton(symbol); button.setObjectName('toolbarButton'); button.setFixedSize(28,28); button.setToolTip('Página anterior' if delta<0 else 'Próxima página'); button.clicked.connect(lambda checked=False,d=delta:chart.step(d)); setattr(chart,prop,button); row.addWidget(button)
+            body.addLayout(row); body.addWidget(chart,1); chart.sync_page()
+
+        tela._report_m2_tables=(self.tabela_relatorio_estrategico_disciplinas,self.tabela_relatorio_disciplinas,self.tabela_relatorio_topicos,self.tabela_relatorio_diario)
+        for table, cols in zip(tela._report_m2_tables, ({2:'amethyst',3:'jade',4:'gold'},{4:'jade'},{5:'jade'},{4:'jade'})):
+            if table is not self.tabela_relatorio_estrategico_disciplinas: table.setObjectName('reportM2Table')
+            table.setTextElideMode(Qt.ElideRight)
+            table.setItemDelegate(_ReportBarDelegate(table,cols))
+            table.horizontalHeader().setMinimumSectionSize(55)
+        self.tabela_relatorio_disciplinas.setColumnWidth(4,158)
+        self.tabela_relatorio_topicos.setColumnWidth(0,195)
+        self.tabela_relatorio_topicos.setColumnWidth(5,145)
+        explicacao_topicos.setText('Ordenação por desempenho · duplo clique para abrir o tópico.')
+        explicacao_topicos.setWordWrap(False)
+        for count in (self.rel_contagem_disciplinas,self.rel_contagem_topicos,self.rel_contagem_dias): count.setFixedHeight(30)
+        for lay in (lay_disc,lay_topicos,lay_diario): lay.setContentsMargins(8,7,8,7); lay.setSpacing(6)
+        disc_panel,disc_body=_report_panel('Comparativo de disciplinas · todos os registros do período')
+        disc_chart=_ReportChart(self.tabela_relatorio_disciplinas,'discipline',disc_panel); _report_chart_controls(disc_chart,disc_body)
+        disc_body.setSizeConstraint(QLayout.SetMinimumSize)
+        disc_panel.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Preferred); lay_disc.addWidget(disc_panel,1)
+        daily_panel,daily_body=_report_panel('Evolução diária · fonte das revisões e tempo selecionado')
+        daily_chart=_ReportChart(self.tabela_relatorio_diario,'daily',daily_panel); _report_chart_controls(daily_chart,daily_body,True)
+        # A altura mínima é calculada pelo layout real (título, controles e pintura).
+        daily_body.setSizeConstraint(QLayout.SetMinimumSize)
+        daily_chart.setFixedHeight(142)
+        daily_panel.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
+        self.tabela_relatorio_diario.setMinimumHeight(100)
+        lay_diario.insertWidget(1,daily_panel,0)
+        modo_diario=QComboBox(); modo_diario.addItems(['Gráfico e tabela','Tabela completa']); modo_diario.setFixedHeight(32); modo_diario.setMinimumWidth(155)
+        modo_diario.setToolTip('Alternar apresentação sem alterar filtros ou dados.')
+        cab_diario.addWidget(modo_diario)
+        modo_diario.currentIndexChanged.connect(lambda index: daily_panel.setVisible(index==0))
+        # Setas desenhadas localmente, sem arquivos de recursos externos. Os controles
+        # originais continuam recebendo eventos de mouse e teclado.
+        class _ReportM3Arrow(QWidget):
+            def __init__(arrow, control):
+                super().__init__(control); arrow.control=control
+                arrow.setAttribute(Qt.WA_TransparentForMouseEvents,True)
+                arrow.setFocusPolicy(Qt.NoFocus); control.installEventFilter(arrow); arrow.place(); arrow.show()
+            def place(arrow):
+                arrow.setGeometry(max(0,arrow.control.width()-22),0,20,arrow.control.height()); arrow.raise_()
+            def eventFilter(arrow, obj, event):
+                if event.type() in (QEvent.Resize,QEvent.Show): arrow.place()
+                return False
+            def paintEvent(arrow,event):
+                p=QPainter(arrow); p.setRenderHint(QPainter.Antialiasing); color=QColor(tela._report_m2_colors['muted']); p.setPen(QPen(color,1.5)); x=arrow.width()/2; y=arrow.height()/2
+                p.drawLine(QPointF(x-4,y-2),QPointF(x,y+2)); p.drawLine(QPointF(x,y+2),QPointF(x+4,y-2)); p.end()
+        tela._report_m3_arrows=[_ReportM3Arrow(w) for w in tela.findChildren(QComboBox)+tela.findChildren(QDateEdit)]
+        tela._report_m2_charts=(disc_chart,daily_chart)
+        # Full text available on hover, including names whose column cannot expand.
+        for table in tela._report_m2_tables:
+            table.setMouseTracking(True)
+            def _report_hover(item):
+                if item is not None and not item.toolTip(): item.setToolTip(item.text())
+            table.itemEntered.connect(_report_hover)
+        _report_m1_style()
+
         layout.addWidget(
             self.abas_relatorios,
             1
@@ -120703,6 +123966,9 @@ class SistemaEstudos(QMainWindow):
 
     def abrir_relatorios(self):
         self._garantir_tela_relatorios()
+        estilo_m1 = getattr(self.tela_relatorios, "_report_m1_style", None)
+        if estilo_m1 is not None:
+            estilo_m1()
         self.alterar_periodo_relatorio()
 
         # A navegação vem antes das consultas. O Qt consegue repintar a página
@@ -120834,12 +124100,12 @@ class SistemaEstudos(QMainWindow):
             f"→ {contexto['fim_anterior_q'].toString('dd/MM/yyyy')}"
         )
 
-        self.rel_card_questoes.setText(str(resumo["questoes"]))
-        self.rel_card_acertos.setText(str(resumo["acertos"]))
+        self.rel_card_questoes.setText("{:,}".format(int(resumo["questoes"])).replace(",", "."))
+        self.rel_card_acertos.setText("{:,}".format(int(resumo["acertos"])).replace(",", "."))
         self.rel_card_percentual.setText(formatar_percentual(resumo["percentual"]))
-        self.rel_card_revisoes.setText(str(resumo["revisoes"]))
-        self.rel_card_topicos.setText(str(resumo["topicos"]))
-        self.rel_card_disciplinas.setText(str(resumo["disciplinas"]))
+        self.rel_card_revisoes.setText("{:,}".format(int(resumo["revisoes"])).replace(",", "."))
+        self.rel_card_topicos.setText("{:,}".format(int(resumo["topicos"])).replace(",", "."))
+        self.rel_card_disciplinas.setText("{:,}".format(int(resumo["disciplinas"])).replace(",", "."))
 
         def calcular_tendencia_numero(atual, anterior_valor):
             atual = float(atual or 0)
@@ -121317,7 +124583,7 @@ class SistemaEstudos(QMainWindow):
         )
         self.rel_estrategico_desempenho_detalhe.setText(
             (
-                f"{int(situacao.get('questoes') or 0)} questões • "
+                f"{format(int(situacao.get('questoes') or 0), ',').replace(',', '.')} questões • "
                 f"{int(situacao.get('dias_ativos') or 0)} dias ativos"
             )
         )
@@ -121334,6 +124600,41 @@ class SistemaEstudos(QMainWindow):
                 f"{int(situacao.get('total_topicos') or 0)} tópicos"
             )
         )
+
+        # VighnaReports M1: visualização dos valores já calculados pelo motor.
+        def _report_m1_number(value):
+            import math
+            try:
+                n = float(value)
+                return n if math.isfinite(n) else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        def _report_m1_ratio(value):
+            n = _report_m1_number(value)
+            return n if n is not None and 0 <= n <= 100 else None
+
+        def _report_m1_set_bar(bar, value):
+            bar.setVisible(value is not None)
+            bar.setValue(0 if value is None else round(value * 10))
+            bar.setToolTip("Sem dados" if value is None else f"{value:.1f}%")
+
+        if hasattr(self, "_report_m1_ring"):
+            self._report_m1_ring.setMetric(_report_m1_ratio(dominio))
+            _report_m1_set_bar(self._report_m1_performance, _report_m1_ratio(desempenho))
+            _report_m1_set_bar(self._report_m1_coverage, _report_m1_ratio(situacao.get("cobertura_evidencia")))
+        if hasattr(self, "_report_m3_volume"):
+            resumo_ant = evolucao.get("resumo_anterior") or {}
+            self._report_m3_volume.setValues(resumo_ant.get("questoes"), situacao.get("questoes"))
+            self._report_m3_performance.setValues(resumo_ant.get("desempenho"), desempenho)
+            # Delta continua sendo aquele calculado pelo motor, sem subtrair números arredondados.
+            ant = _report_m1_ratio(resumo_ant.get("desempenho"))
+            cur = _report_m1_ratio(desempenho)
+            delta = _report_m1_number(evolucao.get("desempenho_delta"))
+            self.rel_estrategico_delta_desempenho.setToolTip(
+                "Variação calculada pelo motor; percentuais e delta arredondados separadamente."
+                + (f"\nAnterior: {ant:.6f}% · Atual: {cur:.6f}% · Delta do motor: {delta:.6f} p.p." if ant is not None and cur is not None and delta is not None else "")
+            )
 
         try:
             inicio_anterior = datetime.strptime(
@@ -121424,6 +124725,18 @@ class SistemaEstudos(QMainWindow):
             )
         )
 
+        from html import escape as _report_escape
+        def _report_m2_detail(value):
+            # Keep every field and the original text; break bullet-delimited metrics visually.
+            text = str(value or "")
+            parts = text.split(" • ")
+            if len(parts)==1: return _report_escape(text)
+            metrics=[]
+            for metric in parts[1:]:
+                head, sep, rest = metric.partition(" ")
+                metrics.append(("<b>"+_report_escape(head)+"</b> "+_report_escape(rest)) if sep else _report_escape(metric))
+            return _report_escape(parts[0]) + "<br>" + " &nbsp;·&nbsp; ".join(metrics)
+
         riscos = list(
             dados.get("riscos") or []
         )
@@ -121440,10 +124753,12 @@ class SistemaEstudos(QMainWindow):
                 "riskLevel",
                 nivel
             )
+            ausencia = "(sem evidência)" in str(item.get("detalhe", "")).casefold()
+            contexto = "<b>Sem evidência acadêmica</b> · " if ausencia else ""
             label.setText(
                 (
-                    f"<b>{item.get('titulo', 'Atenção')}</b><br>"
-                    f"{item.get('detalhe', '')}"
+                    f"{contexto}<b>{_report_escape(str(item.get('titulo', 'Atenção')))}</b><br>"
+                    f"{_report_m2_detail(item.get('detalhe', ''))}"
                 )
             )
             label.style().unpolish(label)
@@ -121462,9 +124777,9 @@ class SistemaEstudos(QMainWindow):
             label.setVisible(True)
             label.setText(
                 (
-                    f"<b>{indice + 1}. {item.get('titulo', 'Próxima ação')}</b><br>"
-                    f"{item.get('detalhe', '')}<br>"
-                    f"<i>→ {item.get('acao', '')}</i>"
+                    f"<b>{indice + 1}. {_report_escape(str(item.get('titulo', 'Próxima ação')))}</b><br>"
+                    f"{_report_m2_detail(item.get('detalhe', ''))}<br>"
+                    f"<i>→ {_report_escape(str(item.get('acao', '')))}</i>"
                 )
             )
 
@@ -121527,6 +124842,11 @@ class SistemaEstudos(QMainWindow):
                         elif estado == "Forte":
                             aplicar_destaque_tabela(celula, "sucesso", True)
 
+                    celula.setToolTip(str(valor))
+                    if coluna == 1:
+                        # Keep classification and foreground; avoid solid brown/red blocks.
+                        from PySide6.QtGui import QBrush
+                        celula.setBackground(QBrush())
                     tabela.setItem(linha, coluna, celula)
 
                 tabela.setRowHeight(linha, 31)
@@ -122271,6 +125591,8 @@ class SistemaEstudos(QMainWindow):
         scroll.setWidget(conteudo)
         raiz.addWidget(scroll)
         self.regularidade_scroll = scroll
+        from ui.statistics_premium import instalar_regularidade_m3a
+        instalar_regularidade_m3a(self, aba, scroll, botao_config.click)
         return aba
 
     def _formatar_estado_sequencia_regularidade(self, snapshot):
@@ -122433,6 +125755,34 @@ class SistemaEstudos(QMainWindow):
                 "sessão de foco válida."
             )
 
+        from ui.statistics_premium import atualizar_regularidade_m3a
+        atualizar_regularidade_m3a(self, snapshot, hoje)
+        view_m9 = getattr(self, "_regularidade_m3a_view", None)
+        if view_m9 is not None:
+            try:
+                if not hasattr(view_m9, "_m9_foco_label"):
+                    label = QLabel("Modo Foco global · últimos 30 dias")
+                    label.setObjectName("regM3ASub")
+                    label.setWordWrap(True)
+                    view_m9.layout().insertWidget(1, label)
+                    view_m9._m9_foco_label = label
+                concurso_id = int(obter_concurso_ativo()[0])
+                chave_foco = f"estatisticas:historico:{concurso_id}:30"
+                if forcar:
+                    self.cache_analitico.invalidar(chave_foco)
+                historico = self.cache_analitico.obter(chave_foco, lambda: obter_evolucao_historica(concurso_id, 30), ttl=20)
+                foco = historico.get("foco")
+                if not isinstance(foco, dict) or foco.get("segundos") is None:
+                    texto = "Modo Foco global · últimos 30 dias · fonte indisponível"
+                else:
+                    seg = int(foco["segundos"])
+                    sessoes = foco.get("sessoes")
+                    dias = foco.get("dias_ativos")
+                    texto = f"Modo Foco global · últimos 30 dias · {seg//3600}h {seg%3600//60:02d}min · {sessoes if sessoes is not None else '—'} sessões · {dias if dias is not None else '—'} dias ativos · separado do tempo efetivo."
+                view_m9._m9_foco_label.setText(texto)
+            except Exception:
+                if hasattr(view_m9, "_m9_foco_label"):
+                    view_m9._m9_foco_label.setText("Modo Foco global · consulta indisponível")
         self._estado_estatisticas.registrar_duracao(
             "Regularidade", (time.perf_counter() - inicio) * 1000.0
         )
@@ -122755,6 +126105,13 @@ class SistemaEstudos(QMainWindow):
             tabela_eventos.blockSignals(False)
             tabela_eventos.setUpdatesEnabled(True)
 
+        try:
+            from ui.statistics_premium import atualizar_conquistas_m3b
+            atualizar_conquistas_m3b(self, snapshot)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Falha de integracao visual M3 B")
+            self.gamificacao_scroll.show()
         self._estado_estatisticas.registrar_duracao(
             "Conquistas", (time.perf_counter() - inicio) * 1000.0
         )
@@ -122964,6 +126321,12 @@ class SistemaEstudos(QMainWindow):
             else:
                 controle.currentIndexChanged.connect(self.filtrar_mapa_dominio)
 
+        try:
+            from ui.statistics_premium import instalar_mapa_dominio_m4b
+            instalar_mapa_dominio_m4b(self, aba)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Falha de integracao visual M4 B")
         return aba
 
     def _popular_mapa_disciplinas(self, disciplinas):
@@ -123158,20 +126521,9 @@ class SistemaEstudos(QMainWindow):
     def criar_tela_estatisticas(self):
         tela = FundoEstatisticasPremium()
 
-        layout = QVBoxLayout(
-            tela
-        )
-
-        layout.setContentsMargins(
-            21,
-            15,
-            21,
-            16
-        )
-
-        layout.setSpacing(
-            12
-        )
+        layout = QVBoxLayout(tela)
+        layout.setContentsMargins(16, 10, 16, 9)
+        layout.setSpacing(7)
 
         # ====================================================
         # CABEÇALHO
@@ -123237,9 +126589,7 @@ class SistemaEstudos(QMainWindow):
         self.perfil_estatisticas = QLabel(
             "Perfil: —"
         )
-        self.perfil_estatisticas.setObjectName(
-            "profileBadge"
-        )
+        self.perfil_estatisticas.setObjectName("statsProfileM1")
         self.perfil_estatisticas.setFixedHeight(
             34
         )
@@ -123257,9 +126607,7 @@ class SistemaEstudos(QMainWindow):
             34,
             34
         )
-        self.estatisticas_ajuda.setToolTip(
-            "Explicar a função da aba de Estatísticas atualmente selecionada."
-        )
+        self.estatisticas_ajuda.setAccessibleName("Explicar a aba de Estatísticas selecionada")
         self.estatisticas_ajuda.clicked.connect(
             self.mostrar_ajuda_aba_estatisticas
         )
@@ -123296,15 +126644,16 @@ class SistemaEstudos(QMainWindow):
         botao_historico_estatisticas = QPushButton("Histórico completo")
         botao_historico_estatisticas.setObjectName("toolbarButton")
         botao_historico_estatisticas.setFixedHeight(34)
-        botao_historico_estatisticas.setToolTip(
-            "Comparar desempenho do período ao histórico integral existente."
-        )
+        botao_historico_estatisticas.setAccessibleName("Histórico acadêmico completo")
         botao_historico_estatisticas.clicked.connect(self.abrir_historico_academico_v2)
         cabecalho.addWidget(botao_historico_estatisticas, 0, Qt.AlignVCenter)
 
-        layout.addLayout(
-            cabecalho
-        )
+        faixa_estatisticas = QFrame()
+        faixa_estatisticas.setObjectName("statGlassCard")
+        faixa_estatisticas.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        faixa_estatisticas.setLayout(cabecalho)
+        cabecalho.setContentsMargins(9, 5, 9, 5)
+        layout.addWidget(faixa_estatisticas)
 
         # ====================================================
         # RESUMO — SEIS INDICADORES
@@ -123328,7 +126677,7 @@ class SistemaEstudos(QMainWindow):
 
         quadro, self.estat_total_topicos = (
             self.criar_mini_indicador_disciplina(
-                "Tópicos"
+                "Tópicos ativos"
             )
         )
         quadro.setObjectName("statsTopIndicator")
@@ -123360,7 +126709,7 @@ class SistemaEstudos(QMainWindow):
 
         quadro, self.estat_total_questoes = (
             self.criar_mini_indicador_disciplina(
-                "Questões"
+                "Tentativas acum."
             )
         )
         quadro.setObjectName("statsTopIndicator")
@@ -123376,10 +126725,11 @@ class SistemaEstudos(QMainWindow):
 
         quadro, self.estat_media = (
             self.criar_mini_indicador_disciplina(
-                "Desempenho"
+                "Acerto acumulado"
             )
         )
         quadro.setObjectName("statsTopIndicator")
+        quadro.setProperty("statsTone", "jade")
         # Ícone discreto sem dependência de fontes externas.
         icone = QLabel("◎", quadro)
         icone.setObjectName("statsTopIndicatorIcon")
@@ -123396,6 +126746,7 @@ class SistemaEstudos(QMainWindow):
             )
         )
         quadro.setObjectName("statsTopIndicator")
+        quadro.setProperty("statsTone", "coral")
         # Ícone discreto sem dependência de fontes externas.
         icone = QLabel("◷", quadro)
         icone.setObjectName("statsTopIndicatorIcon")
@@ -123412,6 +126763,7 @@ class SistemaEstudos(QMainWindow):
             )
         )
         quadro.setObjectName("statsTopIndicator")
+        quadro.setProperty("statsTone", "gold")
         # Ícone discreto sem dependência de fontes externas.
         icone = QLabel("▦", quadro)
         icone.setObjectName("statsTopIndicatorIcon")
@@ -123422,9 +126774,14 @@ class SistemaEstudos(QMainWindow):
             5
         )
 
-        layout.addLayout(
-            resumo
-        )
+        self.estat_total_topicos.setToolTip("Tópicos ativos do perfil selecionado; posição atual.")
+        self.estat_total_revisoes.setToolTip("Revisões acumuladas dos tópicos ativos, segundo o núcleo curricular.")
+        self.estat_total_questoes.setToolTip("Tentativas acumuladas dos tópicos ativos; não são questões únicas.")
+        self.estat_media.setToolTip("Taxa de acerto acumulada do perfil ativo; não é domínio.")
+        self.estat_atrasadas.setToolTip("Próxima revisão de tópico anterior a hoje; não é o número de revisões concluídas com atraso.")
+        self.estat_hoje.setToolTip("Tópicos com próxima revisão hoje; não inclui contagem independente de capítulos.")
+
+        # Os seis indicadores pertencem à Visão geral, não à navegação geral.
 
         # ====================================================
         # ABAS
@@ -123451,6 +126808,9 @@ class SistemaEstudos(QMainWindow):
             0,
             0
         )
+
+        minha_raiz.addLayout(resumo)
+        minha_raiz.setSpacing(5)
 
         minha_scroll = QScrollArea()
         minha_scroll.setObjectName(
@@ -124105,10 +127465,9 @@ class SistemaEstudos(QMainWindow):
             detalhes=self.alternar_detalhes_estatisticas,
             parent=self.aba_minha_evolucao,
         )
-        minha_raiz.insertWidget(0, self.painel_estatisticas_premium, 1)
+        minha_raiz.insertWidget(1, self.painel_estatisticas_premium, 1)
         minha_scroll.hide()
         self._estatisticas_detalhes_visiveis = False
-        aplicar_estilo_estatisticas_premium(tela, self.tema_atual)
 
         self.abas_estatisticas.addTab(
             self.aba_minha_evolucao,
@@ -124319,7 +127678,7 @@ class SistemaEstudos(QMainWindow):
         )
 
         descricao_fracos = QLabel(
-            "Ordenados pelo menor desempenho atual. Dê duplo clique para abrir o histórico do tópico."
+            "Até 25 tópicos por menor domínio calculável (0–100). Evidência baixa: provisório. Duplo clique: abrir tópico."
         )
         descricao_fracos.setObjectName(
             "mutedLabel"
@@ -124365,7 +127724,7 @@ class SistemaEstudos(QMainWindow):
             "Disciplina",
             "Tópico",
             "Rev.",
-            "% atual",
+            "Domínio",
             "Última",
             "Próxima"
         ])
@@ -124463,7 +127822,7 @@ class SistemaEstudos(QMainWindow):
         )
 
         descricao_recentes = QLabel(
-            "Últimas sessões detalhadas registradas dentro do VighnaStudy."
+            "Até 40 revisões de tópicos ativos, vinculadas ao perfil ativo. Registros sem perfil ficam fora desta amostra."
         )
         descricao_recentes.setObjectName(
             "mutedLabel"
@@ -126556,6 +129915,9 @@ class SistemaEstudos(QMainWindow):
             parent=self.abas_estatisticas,
         )
         self.abas_estatisticas.addTab(self.aba_tempo_estudo, 'Tempo de estudo')
+        # Keep native indices and names; compact single-row navigation with scroll fallback.
+        self.abas_estatisticas.tabBar().setExpanding(True)
+        self.abas_estatisticas.tabBar().setElideMode(Qt.ElideNone)
         self.abas_estatisticas.currentChanged.connect(
             lambda indice: self.aba_tempo_estudo.atualizar()
             if self.abas_estatisticas.tabText(indice) == 'Tempo de estudo' else None
@@ -126566,10 +129928,7 @@ class SistemaEstudos(QMainWindow):
             nome_aba = self.abas_estatisticas.tabText(indice)
             descricao_aba = descricoes_abas.get(nome_aba, "")
             if descricao_aba:
-                self.abas_estatisticas.setTabToolTip(
-                    indice,
-                    descricao_aba
-                )
+                self.abas_estatisticas.setTabToolTip(indice, "")
         self.abas_estatisticas.currentChanged.connect(
             self._ao_mudar_aba_estatisticas
         )
@@ -126579,6 +129938,7 @@ class SistemaEstudos(QMainWindow):
             self.abas_estatisticas,
             1
         )
+        aplicar_estilo_estatisticas_premium(tela, self.tema_atual)
 
         return tela
 
@@ -126596,8 +129956,8 @@ class SistemaEstudos(QMainWindow):
     def descricoes_abas_estatisticas(self):
         return {
             "Histórico": (
-                "Mostra a evolução em 7, 30, 60 ou 90 dias: foco efetivo, "
-                "questões, revisões, consistência, domínio observado e pontualidade."
+                "Mostra a evolução em 7, 30, 60 ou 90 dias. Desempenho e revisões: perfil ativo; "
+                "tempo consolidado e Modo Foco: globais e separados. Pontos fracos: ranking acumulado do perfil."
             ),
             "Regularidade": (
                 "Acompanha hábito global de estudo: sequência, dias ativos, ritmo, "
@@ -126628,8 +129988,9 @@ class SistemaEstudos(QMainWindow):
                 "classificada como fraqueza por domínio."
             ),
             "Revisões recentes": (
-                "Mostra as revisões registradas mais recentemente e ajuda a acompanhar "
-                "o que foi revisto, quando e com qual resultado."
+                "Mostra revisões de tópicos ativos vinculadas ao perfil ativo. "
+                "Últimas 40: amostra; 7, 30 ou 90 dias: intervalo completo na interface analítica. "
+                "Registros sem perfil ficam fora. Na apresentação de contingência, apenas as últimas 40."
             ),
             "Tendências": (
                 "Exibe séries temporais e distribuição do desempenho para observar "
@@ -129459,9 +132820,8 @@ class SistemaEstudos(QMainWindow):
         self._estilizar_arquivo_neural()
 
     def abrir_configuracoes(self):
-        janela = JanelaConfiguracoes(
-            self
-        )
+        janela = self._p1_step("construir_configuracoes", JanelaConfiguracoes, self)
+        self._p1_modal(janela)
         # showMaximized respeita a área de trabalho do Windows e permite
         # restaurar a janela pelo controle nativo no canto superior direito.
         janela.showMaximized()
@@ -129929,14 +133289,48 @@ class SistemaEstudos(QMainWindow):
             try:
                 pontos_fracos = self.cache_analitico.obter(
                     chave_fracos,
-                    lambda: listar_ranking_topicos(limite=25, ordem="asc"),
+                    lambda: listar_ranking_topicos(limite=2**31-1, ordem="asc", concurso_id=concurso[0]),
                     ttl=12,
                 )
             except Exception:
                 # Falhas na lista resumida não bloqueiam o histórico principal.
                 pontos_fracos = []
+            # Use the very same official accumulated metric as the top indicator.
+            # The focus engine and effective time are different sources; never add them.
+            acumulado = None
+            tempo_consolidado = None
+            try:
+                _, global_stats = self._obter_resumo_estatisticas(
+                    concurso[0], QDate.currentDate().toString("yyyy-MM-dd")
+                )
+                acumulado = global_stats.get("metrics", {}).get("accuracy_rate", {}).get("value")
+            except Exception:
+                pass
+            try:
+                from caminhos import CAMINHO_BANCO
+                from ui.tempo_historico_dados_v1 import consultar_serie
+                inicio_tempo = dados.get("data_inicio")
+                fim_tempo = dados.get("data_fim")
+                if inicio_tempo and fim_tempo:
+                    chave_tempo = f"estatisticas:tempo:global:{inicio_tempo}:{fim_tempo}"
+                    if forcar:
+                        self.cache_analitico.invalidar(chave_tempo)
+                    tempo_consolidado = self.cache_analitico.obter(
+                        chave_tempo,
+                        lambda: consultar_serie(CAMINHO_BANCO, inicio=inicio_tempo,
+                            fim=fim_tempo, agrupamento="dia", concurso_id=None, origem="todos"),
+                        ttl=12,
+                    )
+            except Exception:
+                pass
+            try:
+                cobertura_m9 = self.montar_snapshot_progresso_edital(concurso[0])
+            except Exception:
+                cobertura_m9 = None
             self.painel_estatisticas_premium.atualizar(
-                dados, pontos_fracos=pontos_fracos
+                dados, pontos_fracos=pontos_fracos, acumulado=acumulado,
+                tempo_consolidado=tempo_consolidado,
+                cobertura_m9=cobertura_m9
             )
         if hasattr(self, "_estado_estatisticas"):
             self._estado_estatisticas.marcar_limpa("Histórico")
@@ -129955,7 +133349,11 @@ class SistemaEstudos(QMainWindow):
             return
         for indice in range(self.abas_estatisticas.count()):
             if self.abas_estatisticas.tabText(indice) == nome_aba:
-                self.abas_estatisticas.setCurrentIndex(indice)
+                selecionar = getattr(self.abas_estatisticas, "_m8_select_leaf", None)
+                if callable(selecionar):
+                    selecionar(nome_aba)
+                else:
+                    self.abas_estatisticas.setCurrentIndex(indice)
                 return
 
     def abrir_estatisticas(self, aba=None):
@@ -130027,10 +133425,20 @@ class SistemaEstudos(QMainWindow):
 
         self.estat_total_topicos.setText(str(total_topicos))
         self.estat_total_revisoes.setText(str(total_revisoes))
-        self.estat_total_questoes.setText(str(total_questoes))
+        self.estat_total_questoes.setText(f"{total_questoes:,}".replace(",", "."))
         self.estat_media.setText(formatar_percentual(media_disciplinas))
-        self.estat_atrasadas.setText(str(total_atrasadas))
-        self.estat_hoje.setText(str(total_hoje))
+        try:
+            agenda = self.consultar_agenda_estatisticas_m9(concurso[0], hoje, 7)
+            atrasadas = {(int(r[0]), str(r[4])[:10]) for r in agenda if str(r[4])[:10] < hoje}
+            hoje_items = {(int(r[0]), str(r[4])[:10]) for r in agenda if str(r[4])[:10] == hoje}
+            for widget, items in ((self.estat_atrasadas, atrasadas), (self.estat_hoje, hoje_items)):
+                widget.setText(str(len(items)))
+                widget.setToolTip(f"{sum(i>0 for i,d in items)} tópicos · {sum(i<0 for i,d in items)} capítulos independentes; agenda oficial.")
+        except Exception:
+            self.estat_atrasadas.setText("—")
+            self.estat_hoje.setText("—")
+            self.estat_atrasadas.setToolTip("Agenda indisponível.")
+            self.estat_hoje.setToolTip("Agenda indisponível.")
 
         self._estado_estatisticas.marcar_resumo_limpo()
         self._estado_estatisticas.registrar_duracao(
@@ -130073,6 +133481,12 @@ class SistemaEstudos(QMainWindow):
             tabela.blockSignals(False)
             tabela.setUpdatesEnabled(True)
 
+        try:
+            from ui.statistics_premium import atualizar_disciplinas_m4a
+            atualizar_disciplinas_m4a(self, disciplinas)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Falha de integracao visual M4 A")
         self._estado_estatisticas.registrar_duracao(
             "Disciplinas", (time.perf_counter() - inicio) * 1000.0
         )
@@ -130084,7 +133498,7 @@ class SistemaEstudos(QMainWindow):
             self.cache_analitico.invalidar(chave)
         fracos = self.cache_analitico.obter(
             chave,
-            lambda: listar_ranking_topicos(limite=25, ordem="asc"),
+            lambda: listar_ranking_topicos(limite=2**31-1, ordem="asc", concurso_id=concurso_id),
             ttl=12,
         )
         self.dados_estat_fracos = fracos
@@ -130100,12 +133514,13 @@ class SistemaEstudos(QMainWindow):
             tabela.setRowCount(quantidade_fracos)
             for linha, dado in enumerate(fracos):
                 evidencia = str(dado[7] if len(dado) > 7 else "insufficient")
-                desempenho = formatar_percentual(dado[4])
+                dominio = (f"{float(dado[4]):.1f}/100".replace(".", ",")
+                           if dado[4] is not None else "—")
                 if evidencia == "low":
-                    desempenho += " · prov."
+                    dominio += " · prov."
                 valores = [
                     dado[1], dado[2], str(dado[3]),
-                    desempenho,
+                    dominio,
                     formatar_data(dado[6]), formatar_data(dado[5]),
                 ]
                 for coluna, valor in enumerate(valores):
@@ -130144,10 +133559,12 @@ class SistemaEstudos(QMainWindow):
             self.cache_analitico.invalidar(chave)
         recentes = self.cache_analitico.obter(
             chave,
-            lambda: listar_revisoes_recentes(limite=40),
+            lambda: listar_revisoes_recentes(limite=40, concurso_id=concurso_id),
             ttl=12,
         )
         self.dados_estat_recentes = recentes
+        origens_m9 = self._consultar_origens_revisoes_m9(concurso_id, recentes)
+        self.cache_analitico.invalidar(f"estatisticas:recentes-periodo:{int(concurso_id)}:")
         quantidade_recentes = len(recentes)
         self.estat_contagem_recentes.setText(
             "1 revisão"
@@ -130169,6 +133586,7 @@ class SistemaEstudos(QMainWindow):
                     item = QTableWidgetItem(valor)
                     if coluna == 2:
                         item.setData(Qt.UserRole, dado[1])
+                        item.setData(Qt.UserRole+1, origens_m9.get(int(dado[0]), ("Não informada", "—")))
                     if coluna in (0, 3, 4, 5):
                         item.setTextAlignment(Qt.AlignCenter)
                     if coluna == 5 and dado[7] is not None:
@@ -130182,9 +133600,90 @@ class SistemaEstudos(QMainWindow):
             tabela.blockSignals(False)
             tabela.setUpdatesEnabled(True)
 
+        self._m8_revisoes_profile = int(concurso_id)
+        self._m8_revisoes_epoch = getattr(self, "_m8_revisoes_epoch", 0) + 1
         self._estado_estatisticas.registrar_duracao(
             "Revisões recentes", (time.perf_counter() - inicio) * 1000.0
         )
+
+    def consultar_revisoes_estatisticas_periodo(self, concurso_id, inicio, fim_exclusivo):
+        """Consulta integral de intervalo limitado; sem alterar a tabela nativa."""
+        concurso_id = int(concurso_id)
+        if concurso_id != self._estado_estatisticas.concurso_id:
+            raise RuntimeError("Perfil estatístico desatualizado.")
+        chave = f"estatisticas:recentes-periodo:{concurso_id}:{inicio}:{fim_exclusivo}"
+        registros = self.cache_analitico.obter(
+            chave, lambda: listar_revisoes_recentes(
+                limite=None, concurso_id=concurso_id,
+                data_inicio=inicio, data_fim_exclusivo=fim_exclusivo),
+            ttl=12,
+        )
+        origens = self._consultar_origens_revisoes_m9(concurso_id, registros)
+        return tuple((formatar_data(r[2]), str(r[3]), str(r[4]), str(r[5]),
+                      str(r[6]), formatar_percentual(r[7]), int(r[1]),
+                      *origens.get(int(r[0]), ("Não informada", "—"))) for r in registros)
+
+    def _consultar_origens_revisoes_m9(self, concurso_id, registros):
+        from pathlib import Path
+        from caminhos import CAMINHO_BANCO
+        import sqlite3
+        from contextlib import closing
+        ids = list({int(r[0]) for r in registros})
+        resultado = {}
+        if not ids or int(concurso_id) != int(obter_concurso_ativo()[0]):
+            return resultado
+        try:
+            uri = Path(CAMINHO_BANCO).resolve().as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                for i in range(0, len(ids), 500):
+                    grupo = ids[i:i+500]
+                    sql = "SELECT id, origem, confianca, sessao_questoes_id FROM revisoes WHERE concurso_id=? AND id IN (" + ",".join("?" for _ in grupo) + ")"
+                    for rid, origem, confianca, sessao in db.execute(sql, [int(concurso_id), *grupo]):
+                        rotulo = {"manual":"Manual", "questoes_internas":"Questões internas"}.get(str(origem or ""), str(origem or "Não informada"))
+                        if sessao is not None:
+                            rotulo += " · vinculada"
+                        resultado[int(rid)] = (rotulo, str(confianca or "—"))
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("M9: origens de revisão indisponíveis")
+        return resultado
+
+    def consultar_pontualidade_estatisticas(self, concurso_id, dias):
+        concurso_id = int(concurso_id)
+        dias = int(dias)
+        if dias not in (7, 30, 90) or concurso_id != self._estado_estatisticas.concurso_id:
+            raise ValueError("Escopo inválido de pontualidade.")
+        chave = f"estatisticas:historico:{concurso_id}:{dias}"
+        dados = self.cache_analitico.obter(
+            chave, lambda: obter_evolucao_historica(concurso_id, dias), ttl=20)
+        return dict(dados.get("prazos_revisao") or {})
+
+    def consultar_agenda_estatisticas_m9(self, concurso_id, hoje, dias):
+        from datetime import date, timedelta
+        concurso_id = int(concurso_id)
+        if concurso_id != int(obter_concurso_ativo()[0]) or int(dias) not in (7, 30):
+            raise ValueError("Escopo de agenda inválido.")
+        data = date.fromisoformat(hoje)
+        fim = (data + timedelta(days=int(dias))).isoformat()
+        # Mesmas fontes da agenda do calendário, inclusive suspensão virtual dos pais.
+        rows = list(listar_pendencias(hoje, concurso_id))
+        rows.extend(listar_revisoes_agendadas_periodo((data+timedelta(days=1)).isoformat(), fim, concurso_id))
+        rows.extend(_revisoes_capitulos_independentes.agendadas('1900-01-01', fim, concurso_id))
+        return rows
+
+    def consultar_capitulos_estatisticas(self, concurso_id, inicio, fim_exclusivo):
+        from banco import resumir_revisoes_independentes_estatisticas
+        concurso_id = int(concurso_id)
+        if concurso_id != self._estado_estatisticas.concurso_id:
+            raise RuntimeError("Perfil estatístico desatualizado.")
+        return resumir_revisoes_independentes_estatisticas(concurso_id, inicio, fim_exclusivo)
+
+    def abrir_topico_estatistica_recente_id(self, concurso_id, topico_id, titulo):
+        if int(concurso_id) != int(obter_concurso_ativo()[0]):
+            return
+        janela = JanelaTopico(int(topico_id), str(titulo), self)
+        janela.exec()
+        self.invalidar_estatisticas("all")
 
     def atualizar_estatisticas(self, forcar=False):
         """Atualiza somente a aba de Estatísticas atualmente visível.
@@ -130253,6 +133752,12 @@ class SistemaEstudos(QMainWindow):
                     )
                 self.atualizar_progresso_edital()
 
+            self._m9_epoch = getattr(self, "_m9_epoch", 0) + 1
+            for painel_m9 in self.abas_estatisticas.findChildren(QWidget, "m9Insights"):
+                try:
+                    painel_m9.refresh()
+                except RuntimeError:
+                    pass
             self._estado_estatisticas.marcar_limpa(aba)
             self._estado_estatisticas.registrar_duracao(
                 f"aba:{aba}", (time.perf_counter() - inicio) * 1000.0
@@ -132765,6 +136270,10 @@ class SistemaEstudos(QMainWindow):
     ):
         """E03: entrada única e contexto de capítulo preservado."""
         if topico_id is None:
+            return
+        if aba == "questoes":
+            # M2: encaminha o atalho legado diretamente ao banco oficial.
+            self.abrir_questoes_topico_contextual(topico_id)
             return
         janela = CentralIntegradaTopico(
             int(topico_id), str(nome_topico or "Tópico"), self,

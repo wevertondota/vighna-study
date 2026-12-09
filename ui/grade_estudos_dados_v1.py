@@ -6,7 +6,8 @@ Não cria segundo catálogo, revisão executada, nem altera ciclos de questões.
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from datetime import date
 import sqlite3
 
@@ -27,6 +28,9 @@ class LinhaGrade:
     tentativas: int
     nota: str
     importancia: int = 3
+    capitulo_id: int | None = None
+    pai_id: int | None = None
+    agenda_suspensa: bool = False
 
 
 class RepositorioGrade:
@@ -138,6 +142,79 @@ class RepositorioGrade:
                 tentativas=tentativas, nota=notas.get(int(ident), ''),
                 importancia=max(1, min(5, int(importancia or 3))),
             ))
+        return resultado
+
+    def integrar_capitulos(self, concurso_id, dados, caminho=None):
+        """Integra a agenda RCI em memória; não cria registros nem altera o pai.
+
+        IDs negativos são exclusivos de capítulos, como no Calendário.
+        O cadastro acadêmico atual decide nome, vínculo e pausa. A última
+        revisão manual é exibida, não confundida com questões do banco.
+        """
+        perfil = int(concurso_id)
+        if caminho is None:
+            from caminhos import CAMINHO_BANCO
+            caminho = Path(CAMINHO_BANCO).resolve().parent / 'revisoes_capitulos_v1.db'
+        caminho = Path(caminho).resolve()
+        if not caminho.exists():
+            return dados
+        pais = {linha.topico_id for linhas in dados.values() for linha in linhas}
+        if not pais:
+            return dados
+        with closing(sqlite3.connect(caminho.as_uri() + '?mode=ro', uri=True, timeout=10)) as db:
+            db.row_factory = sqlite3.Row
+            unidades = db.execute("""
+                SELECT u.topico_id, u.capitulo_id, u.proxima_revisao,
+                       (SELECT COUNT(*) FROM revisoes r WHERE r.perfil_id=u.perfil_id
+                        AND r.capitulo_id=u.capitulo_id) AS total,
+                       r.data, r.questoes, r.acertos
+                FROM unidades u LEFT JOIN revisoes r ON r.id=(
+                    SELECT rr.id FROM revisoes rr WHERE rr.perfil_id=u.perfil_id
+                    AND rr.capitulo_id=u.capitulo_id
+                    ORDER BY rr.data DESC, rr.id DESC LIMIT 1)
+                WHERE u.perfil_id=? AND u.ativo=1
+            """, (perfil,)).fetchall()
+        por_unidade = {(int(r['topico_id']), int(r['capitulo_id'])): r
+                       for r in unidades if int(r['topico_id']) in pais}
+        if not por_unidade:
+            return dados
+        ids_pais = sorted({tid for tid, _ in por_unidade})
+        cadastro = {}
+        with closing(self._conexao()) as cx:
+            for inicio in range(0, len(ids_pais), 400):
+                lote = ids_pais[inicio:inicio+400]
+                marcadores = ','.join('?' for _ in lote)
+                for tid, cid, nome, pausado in cx.execute(f"""
+                    SELECT c.topico_id,c.id,c.nome,COALESCE(cc.pausado,0)
+                    FROM capitulos_topico c LEFT JOIN capitulo_concurso_config cc
+                    ON cc.capitulo_id=c.id AND cc.concurso_id=?
+                    WHERE c.topico_id IN ({marcadores})
+                    ORDER BY c.topico_id,c.ordem,c.nome COLLATE NOCASE,c.id
+                """, (perfil, *lote)):
+                    cadastro.setdefault(int(tid), []).append((int(cid), str(nome), bool(pausado)))
+        resultado = {}
+        for did, linhas in dados.items():
+            novas = []
+            for pai in linhas:
+                tid = int(pai.topico_id)
+                capitulos = cadastro.get(tid, [])
+                suspensa = bool(capitulos) and all((tid, cid) in por_unidade
+                                                   for cid, _, _ in capitulos)
+                novas.append(replace(pai, agenda_suspensa=suspensa))
+                for cid, nome, pausado in capitulos:
+                    r = por_unidade.get((tid, cid))
+                    if r is None or pausado:
+                        continue
+                    q, a = int(r['questoes'] or 0), int(r['acertos'] or 0)
+                    novas.append(LinhaGrade(
+                        topico_id=-cid, topico=f'↳ {nome} — {pai.topico}',
+                        revisoes=int(r['total']), ultima_revisao=r['data'],
+                        proxima_revisao=r['proxima_revisao'],
+                        percentual=100.0*a/q if q else None,
+                        respondidas=0, questoes_ativas=0, acertos=a, tentativas=q,
+                        nota='', importancia=3, capitulo_id=cid, pai_id=tid,
+                    ))
+            resultado[did] = novas
         return resultado
 
     def ciclos_em_andamento(self, concurso_id):

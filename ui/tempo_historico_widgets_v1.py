@@ -217,12 +217,14 @@ class PainelTempoEfetivo(QWidget):
     def _periodo_alterado(self, *_):
         periodo = self.combo_periodo.currentText()
         self._mostrar_datas()
-        if periodo == '12 meses':
-            self.combo_grupo.setCurrentText('Mês')
-        elif periodo == 'Completo':
-            self.combo_grupo.setCurrentText('Mês')
-        elif periodo == '7 dias':
-            self.combo_grupo.setCurrentText('Dia')
+        anterior = self.combo_grupo.blockSignals(True)
+        try:
+            if periodo in ('12 meses', 'Completo'):
+                self.combo_grupo.setCurrentText('Mês')
+            elif periodo == '7 dias':
+                self.combo_grupo.setCurrentText('Dia')
+        finally:
+            self.combo_grupo.blockSignals(anterior)
         if periodo != 'Personalizado':
             self.atualizar()
 
@@ -276,6 +278,8 @@ class PainelTempoEfetivo(QWidget):
         return a, b
 
     def atualizar(self, *_):
+        if self.modo == 'estatisticas':
+            self._m6c_snapshot = None
         try:
             hoje = date.today()
             perfil = self.concurso_id if self.combo_escopo.currentText()=='Perfil atual' else None
@@ -299,7 +303,7 @@ class PainelTempoEfetivo(QWidget):
                                formatar_duracao(r['liquido_baterias']) if r['tem_registro'] else '—',
                                formatar_duracao(r['liquido_manual']) if r['tem_registro'] else '—',
                                formatar_duracao(r['pausa']) if r['tem_registro'] else '—',
-                               str(r['baterias']) if r['tem_registro'] else '—',
+                               str(r['baterias_unicas']) if r['tem_registro'] else '—',
                                'Registrado' if r['tem_registro'] else 'Sem registro']
                     for j,valor in enumerate(valores):
                         item=QTableWidgetItem(valor)
@@ -314,6 +318,10 @@ class PainelTempoEfetivo(QWidget):
                 if serie['primeiro_registro'] else
                 'Não há tempo efetivo persistido para o escopo escolhido. Registros anteriores à ativação do contador não podem ser recuperados com precisão.'
             )
+            if self.modo == 'estatisticas':
+                self._m6c_snapshot = (resumo, serie, origem, perfil,
+                    self.combo_escopo.currentText(), self.combo_origem.currentText(),
+                    (self.combo_periodo.currentText(), self.data_inicio.date().toString('yyyy-MM-dd'), self.data_fim.date().toString('yyyy-MM-dd')))
         except (FonteTempoIndisponivel,ValueError, OSError) as erro:
             self.tabela.setRowCount(0)
             self.grafico.definir([])

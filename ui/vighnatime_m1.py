@@ -128,11 +128,11 @@ def proporcao_estudo(bruto, liquido):
 def abrir_painel(bateria):
     import json
     from PySide6.QtCore import QTimer, QSettings, QRectF, Qt, QPointF, QSize
-    from PySide6.QtGui import QShortcut, QKeySequence, QPainter, QColor, QPainterPath, QPen, QPixmap, QIcon, QBrush
+    from PySide6.QtGui import QShortcut, QKeySequence, QPainter, QColor, QPainterPath, QPen, QPixmap, QIcon, QBrush, QPalette
     from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
         QComboBox, QSpinBox, QCheckBox, QPushButton, QFormLayout, 
         QTabBar, QWidget, QProgressBar, QTableWidget, QTableWidgetItem,
-        QHeaderView, QAbstractItemView, QMessageBox, QInputDialog, QScrollArea, QFrame, QStackedWidget, QStyle, QStyleOptionComboBox, QStyleOptionSpinBox)
+        QHeaderView, QAbstractItemView, QMessageBox, QInputDialog, QScrollArea, QFrame, QStackedWidget, QStyle, QStyleOptionComboBox, QStyleOptionSpinBox, QListView, QSizePolicy)
     plano = bateria._vtime_plano
     janela = QDialog(bateria)
     janela.setObjectName('vtimeM2')
@@ -167,10 +167,12 @@ def abrir_painel(bateria):
         QDialog#vtimeM2 QPushButton:hover { background: #1B3B50; border-color: #6BA8BD; }
         QDialog#vtimeM2 QPushButton:pressed { background: #0A1D2E; }
         QDialog#vtimeM2 QPushButton#vtPrimary { background: #146E86; border-color: #63D5E5; color: #FFFFFF; }
-        QDialog#vtimeM2 QPushButton#vtPrimary:hover { background: #1B829A; }
+        QDialog#vtimeM2 QPushButton#vtPrimary:hover { background: #1B829A; border-color: #A0EDF5; }
+        QDialog#vtimeM2 QPushButton#vtPrimary:pressed { background: #10576C; border-color: #77C9DA; }
         QDialog#vtimeM2 QPushButton:focus, QDialog#vtimeM2 QComboBox:focus, QDialog#vtimeM2 QSpinBox:focus { border: 1px solid #85E4EF; }
         QDialog#vtimeM2 QPushButton:disabled { color: #71899A; background: #102131; border-color: #24394A; }
         QDialog#vtimeM2 QComboBox, QDialog#vtimeM2 QSpinBox { background: #0C1E30; border: 1px solid #345267; border-radius: 7px; padding: 3px 10px; padding-right: 30px; min-height: 21px; color: #E5F0F7; }
+        QDialog#vtimeM2 QComboBox { combobox-popup: 0; }
         QDialog#vtimeM2 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: top right; width: 26px; border: none; border-left: 1px solid #345267; }
         QDialog#vtimeM2 QComboBox::down-arrow, QDialog#vtimeM2 QSpinBox::up-arrow, QDialog#vtimeM2 QSpinBox::down-arrow { image: none; width: 10px; height: 7px; }
         QDialog#vtimeM2 QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 26px; border: none; border-left: 1px solid #345267; border-top-right-radius: 7px; }
@@ -184,6 +186,7 @@ def abrir_painel(bateria):
         QDialog#vtimeM2 QProgressBar { border: none; background: #243F51; border-radius: 4px; min-height: 8px; max-height: 8px; }
         QDialog#vtimeM2 QProgressBar::chunk { background: #65D7E6; border-radius: 4px; }
         QDialog#vtimeM2 QProgressBar#vtRatio::chunk { background: #5CBCCB; }
+        QDialog#vtimeM2 QLabel#vtKey { background: #182E40; border: 1px solid #3A5B70; border-radius: 5px; padding: 2px 7px; color: #D9EDF4; font-weight: 700; }
         QDialog#vtimeM2 QLabel#vtRatioValue { color: #9CDDE6; font-weight: 600; }
         QDialog#vtimeM2 QScrollArea { background: #081522; border: none; }
         QDialog#vtimeM2 QScrollBar:vertical { background: #0C1C2A; width: 8px; margin: 0; }
@@ -236,6 +239,60 @@ def abrir_painel(bateria):
         p.drawLine(QPointF(x-d,y-sign*d/2),QPointF(x,y+sign*d/2))
         p.drawLine(QPointF(x,y+sign*d/2),QPointF(x+d,y-sign*d/2))
     class Selector(QComboBox):
+        # Force list-style (not menu-style) native Qt popup. Qt owns selection,
+        # keyboard, scrolling, screen placement, dismissal and model updates.
+        # Style the popup separately: it is a Qt.Popup, not an ordinary dialog child.
+        _popup_qss = """
+            QFrame#vtSelectorPopup { background-color: #102437; border: 0; padding: 0; margin: 0; }
+        """
+        _view_qss = """
+            QListView#vtSelectorList { background-color: #102437; color: #E5F0F7;
+                border: 1px solid #345267; padding: 0; margin: 0;
+                outline: 0; selection-background-color: #19586A; selection-color: #E9FAFC;
+                font-family: "Segoe UI"; font-size: 13px; }
+            QListView#vtSelectorList::item { min-height: 18px; padding: 4px 9px; border: 0; }
+            QListView#vtSelectorList::item:hover:!selected { background-color: #1B3B50; }
+            QListView#vtSelectorList::item:selected { background-color: #19586A; color: #E9FAFC; }
+            QListView#vtSelectorList QScrollBar:vertical { background: #102437; width: 9px; margin: 0; }
+            QListView#vtSelectorList QScrollBar::handle:vertical { background: #456B80; min-height: 24px; border-radius: 4px; }
+            QListView#vtSelectorList QScrollBar::add-line:vertical, QListView#vtSelectorList QScrollBar::sub-line:vertical { height: 0; }
+            QListView#vtSelectorList QScrollBar::add-page:vertical, QListView#vtSelectorList QScrollBar::sub-page:vertical { background: #102437; }
+        """
+        def __init__(self):
+            super().__init__()
+            # Local hint also wins over the application's inherited combo QSS.
+            self.setStyleSheet('QComboBox { combobox-popup: 0; }')
+            self.setMaxVisibleItems(10)
+            view=QListView(self); view.setObjectName('vtSelectorList')
+            view.setUniformItemSizes(True); view.setTextElideMode(Qt.ElideRight)
+            view.setVerticalScrollMode(QAbstractItemView.ScrollPerItem)
+            view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            view.setMouseTracking(True)
+            self.setView(view)
+            view.setFrameShape(QFrame.NoFrame)
+            view.setStyleSheet(self._view_qss)
+            self._estilizar_popup()
+        def _estilizar_popup(self):
+            view=self.view()
+            palette=view.palette()
+            for role,color in ((QPalette.Window,'#102437'),(QPalette.Base,'#102437'),
+                               (QPalette.Button,'#102437'),(QPalette.Text,'#E5F0F7'),
+                               (QPalette.WindowText,'#E5F0F7'),(QPalette.Highlight,'#19586A'),
+                               (QPalette.HighlightedText,'#E9FAFC')):
+                palette.setColor(role,QColor(color))
+            view.setPalette(palette); view.viewport().setPalette(palette)
+            view.viewport().setAutoFillBackground(True)
+            popup=view.window()
+            # Never restyle the central dialog or another top-level window.
+            if popup is not self.window() and popup.windowType()==Qt.Popup:
+                popup.setObjectName('vtSelectorPopup')
+                popup.setPalette(palette); popup.setAutoFillBackground(True)
+                if isinstance(popup,QFrame): popup.setFrameShape(QFrame.NoFrame)
+                if popup.styleSheet()!=self._popup_qss: popup.setStyleSheet(self._popup_qss)
+        def showPopup(self):
+            self._estilizar_popup()
+            super().showPopup()
+            self._estilizar_popup()
         def paintEvent(self,event):
             super().paintEvent(event)
             opt=QStyleOptionComboBox(); self.initStyleOption(opt)
@@ -286,14 +343,23 @@ def abrir_painel(bateria):
     hero,hv=card('vtHero',(16,12,16,13),5); layout.addWidget(hero)
     topline=QHBoxLayout(); topline.setSpacing(8); hv.addLayout(topline)
     topline.addWidget(label('TEMPO LÍQUIDO DA SESSÃO',name='vtHeading'),1)
-    estado=label('',name='vtState'); estado.setAlignment(Qt.AlignRight|Qt.AlignVCenter); topline.addWidget(estado,1)
+    estado=label('',name='vtState'); estado.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
+    estado_linha=QHBoxLayout(); estado_linha.setSpacing(6); topline.addLayout(estado_linha,1)
+    estado_linha.addStretch(1)
+    estado_ponto=QFrame(); estado_ponto.setFixedSize(8,8)
+    estado_ponto.setStyleSheet('background:#77E5F4;border:none;border-radius:4px;')
+    estado_linha.addWidget(estado_ponto,0,Qt.AlignVCenter); estado_linha.addWidget(estado,0,Qt.AlignVCenter)
+    estado.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred)
     liquido_label=label('00:00:00',name='vtClock'); liquido_label.setWordWrap(False); liquido_label.setAlignment(Qt.AlignCenter); hv.addWidget(liquido_label)
     meta=label('',muted=True); meta.setAlignment(Qt.AlignCenter); hv.addWidget(meta)
     progress=QProgressBar(); progress.setRange(0,1000); progress.setTextVisible(False); hv.addWidget(progress)
     hv.addWidget(divider())
-    ratio_line=QHBoxLayout(); hv.addLayout(ratio_line)
-    ratio_caption=label('Proporção de estudo',muted=True); ratio_caption.setToolTip('Tempo líquido dividido pelo tempo bruto. Não mede desempenho nem aprendizagem.'); ratio_line.addWidget(ratio_caption)
-    ratio_line.addStretch(1); ratio_text=label('—',name='vtRatioValue'); ratio_line.addWidget(ratio_text)
+    ratio_line=QHBoxLayout(); ratio_line.setSpacing(12); hv.addLayout(ratio_line)
+    ratio_caption=label('Proporção de estudo',muted=True); ratio_caption.setWordWrap(False)
+    ratio_caption.setToolTip('Tempo líquido dividido pelo tempo bruto. Não mede desempenho nem aprendizagem.')
+    ratio_line.addWidget(ratio_caption,1,Qt.AlignVCenter)
+    ratio_text=label('—',name='vtRatioValue'); ratio_text.setWordWrap(False); ratio_text.setAlignment(Qt.AlignRight|Qt.AlignVCenter)
+    ratio_line.addWidget(ratio_text,0,Qt.AlignVCenter)
     ratio_bar=QProgressBar(); ratio_bar.setObjectName('vtRatio'); ratio_bar.setRange(0,1000); ratio_bar.setTextVisible(False); ratio_bar.setAccessibleName('Proporção de estudo'); hv.addWidget(ratio_bar)
     indicadores=QHBoxLayout(); indicadores.setSpacing(8); layout.addLayout(indicadores)
     valores=[]
@@ -306,7 +372,9 @@ def abrir_painel(bateria):
     pause_icon,play_icon,clock_icon=(glyph(k) for k in ('pause','play','clock')); principal.setIconSize(QSize(16,16)); programada.setIconSize(QSize(16,16)); principal.setIcon(pause_icon); programada.setIcon(clock_icon)
     adiar=QPushButton('+5 min'); linha.addWidget(adiar)
     livre=QPushButton('Sem limite'); linha.addWidget(livre)
-    info,iv=card('vtInfo',(12,8,12,8)); iv.addWidget(label('F8  ·  Pausar ou retomar diretamente na Bateria.',muted=True)); layout.addWidget(info)
+    info,iv=card('vtInfo',(12,6,12,6)); dica=QHBoxLayout(); dica.setSpacing(8); iv.addLayout(dica)
+    tecla=label('F8',name='vtKey'); tecla.setWordWrap(False); dica.addWidget(tecla,0,Qt.AlignVCenter)
+    dica.addWidget(label('Pausar ou retomar diretamente na Bateria.',muted=True),1,Qt.AlignVCenter); layout.addWidget(info)
     layout.addStretch(1)
     # Config actions stay outside the scrolling body; controls are never hidden below the fold.
     config_page=QWidget(); config_page.setObjectName('vtPage'); config_layout=QVBoxLayout(config_page); config_layout.setContentsMargins(0,8,0,0); config_layout.setSpacing(6)
@@ -382,7 +450,11 @@ def abrir_painel(bateria):
     tabela=QTableWidget(0,4); tabela.setHorizontalHeaderLabels(['Início','Tipo','Previsto','Real']); tabela.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     tabela.verticalHeader().hide(); tabela.setAlternatingRowColors(True); tabela.setShowGrid(False); tabela.verticalHeader().setDefaultSectionSize(32); tabela.setEditTriggers(QAbstractItemView.NoEditTriggers); tabela.setSelectionMode(QAbstractItemView.NoSelection)
     historico_stack=QStackedWidget(); h.addWidget(historico_stack,1)
-    vazio,vv=card('vtCard',(16,15,16,15)); vv.addStretch(1); empty=label('Nenhuma pausa registrada',name='vtHeading'); empty.setAlignment(Qt.AlignCenter); vv.addWidget(empty); empty2=label('As pausas desta bateria aparecerão aqui.',muted=True); empty2.setAlignment(Qt.AlignCenter); vv.addWidget(empty2); vv.addStretch(1)
+    vazio,vv=card('vtCard',(16,15,16,15)); vv.addStretch(1)
+    empty_icon=QLabel(); empty_icon.setAlignment(Qt.AlignCenter)
+    empty_icon.setPixmap(clock_icon.pixmap(QSize(24,24))); vv.addWidget(empty_icon)
+    empty=label('Nenhuma pausa registrada',name='vtHeading'); empty.setAlignment(Qt.AlignCenter); vv.addWidget(empty)
+    empty2=label('As pausas desta bateria aparecerão aqui.',muted=True); empty2.setAlignment(Qt.AlignCenter); vv.addWidget(empty2); vv.addStretch(1)
     historico_stack.addWidget(vazio); historico_stack.addWidget(tabela); tabs.addTab(historico,'Histórico')
     root.addWidget(divider()); rodape=QHBoxLayout(); root.addLayout(rodape); foco=QPushButton('Modo Foco'); fechar=QPushButton('Fechar'); rodape.addWidget(foco); rodape.addStretch(1); rodape.addWidget(fechar)
     resultado={'acao':None}; anterior_hist=None
@@ -414,6 +486,9 @@ def abrir_painel(bateria):
         if sem_limite: estado.setText('PAUSA LIVRE · '+formatar(relogio.segundos_decorridos()))
         elif pausada: estado.setText('DESCANSO · '+formatar(relogio.segundos_restantes()) if relogio.segundos_restantes()>0 else 'DESCANSO EXPIRADO · aguardando retorno')
         else: estado.setText('ESTUDANDO · CICLO '+str(plano.ciclo) if plano.modo=='ciclos' else 'ESTUDANDO')
+        if estado_ponto.property('paused') != pausada:
+            estado_ponto.setProperty('paused',pausada)
+            estado_ponto.setStyleSheet('background:'+('#F0C780' if pausada else '#77E5F4')+';border:none;border-radius:4px;')
         for widget in (estado,liquido_label):
             if widget.property('paused') != pausada:
                 widget.setProperty('paused',pausada); widget.style().unpolish(widget); widget.style().polish(widget); widget.update()

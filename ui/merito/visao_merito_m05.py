@@ -29,6 +29,11 @@ class VisaoCatalogo:
     faltam: int | None
     progresso_pct: float | None
     fonte: str | None
+    # Detalhamento da mesma apuração certificada, sem nova fonte de dados.
+    acertos: int | None = None
+    erros: int | None = None
+    pulos: int | None = None
+    tentativas_contabilizadas: int | None = None
 
 
 def visao_aguardando() -> VisaoCatalogo:
@@ -103,4 +108,6 @@ def projetar_resultado_auditado(resultado: ResultadoIntegracao) -> VisaoCatalogo
         faltam=r.faltam_para_novo_marco,
         progresso_pct=r.percentual_progresso_novo_marco,
         fonte=resultado.origem_auditada,
+        acertos=r.acertos, erros=r.erros, pulos=r.pulos,
+        tentativas_contabilizadas=r.tentativas_contabilizadas,
     )

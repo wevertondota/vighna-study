@@ -16,7 +16,7 @@ from pathlib import Path
 import os
 import sys
 
-HASH_BANCO_HISTORICO_AT = "8ca86c54f938ea13cc51679105f14c56cc4105c4b94f1067302083ef6b6c63a2"
+HASH_BANCO_HISTORICO_AT = "1d62124ecf54269ddc31031c1e7fc0a1028c9776bd7b5c1a92963b543f15234a"
 SUBPASTAS_ESTADO = ("VighnaStudy", "MeritoGlobal")
 NOME_BANCO_MERITO = "merito_global_vighna.sqlite3"
 

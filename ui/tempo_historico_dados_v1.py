@@ -87,14 +87,34 @@ def _linhas_manuais(caminho_banco, *, concurso_id=None, inicio=None, fim=None):
             + ' AND '.join(partes) + ' GROUP BY data ORDER BY data', args).fetchall()
 
 
-def _consolidar(caminho_banco, *, concurso_id=None, inicio=None, fim=None, origem='todos'):
+def _chaves_baterias(con, *, concurso_id=None, inicio=None, fim=None):
+    # Chamado somente quando _linhas confirmou a existencia das tabelas e dos registros.
+    where, args = _where(concurso_id, inicio, fim)
+    por_dia = {}
+    for dia, chave in con.execute('''
+        SELECT DISTINCT d.dia_local, d.chave
+        FROM tempo_baterias_dia_v1 AS d
+        INNER JOIN tempo_baterias_v1 AS b ON b.chave=d.chave
+        ''' + where, args):
+        por_dia.setdefault(dia, set()).add(chave)
+    return por_dia
+
+
+def _consolidar(caminho_banco, *, concurso_id=None, inicio=None, fim=None, origem='todos',
+                chaves_por_dia=None, inicio_chaves=None):
     if origem not in ('todos','baterias','manual'):
         raise ValueError('Origem de tempo inválida.')
     por_dia = {}
     if origem != 'manual':
         with closing(_abrir_ro(caminho_banco)) as con:
-            for dia, liquido, pausa, bruto, baterias in _linhas(con, concurso_id=concurso_id,inicio=inicio,fim=fim):
+            # A mesma transação de leitura garante que contagens e durações usem o mesmo snapshot.
+            if chaves_por_dia is not None:
+                con.execute('BEGIN')
+            linhas = _linhas(con, concurso_id=concurso_id,inicio=inicio,fim=fim)
+            for dia, liquido, pausa, bruto, baterias in linhas:
                 por_dia[dia] = [int(liquido or 0), int(pausa or 0), int(bruto or 0), int(baterias or 0), 0, 0]
+            if chaves_por_dia is not None and linhas:
+                chaves_por_dia.update(_chaves_baterias(con, concurso_id=concurso_id, inicio=inicio_chaves if inicio_chaves is not None else inicio, fim=fim))
     if origem != 'baterias':
         for dia, segundos, quantidade in _linhas_manuais(caminho_banco, concurso_id=concurso_id,inicio=inicio,fim=fim):
             valores = por_dia.setdefault(dia,[0,0,0,0,0,0])
@@ -134,11 +154,11 @@ def _seguinte(chave, agrupamento):
     raise ValueError('Agrupamento inválido.')
 
 
-def _rotulo(chave, agrupamento, fim):
+def _rotulo(chave, agrupamento, fim, inicio=None):
     if agrupamento == 'dia':
         return chave.strftime('%d/%m/%Y')
     if agrupamento == 'semana':
-        return f'{chave:%d/%m} – {min(chave+timedelta(days=6),fim):%d/%m/%Y}'
+        return f'{max(chave, inicio) if inicio is not None else chave:%d/%m} – {min(chave+timedelta(days=6),fim):%d/%m/%Y}'
     if agrupamento == 'mes':
         return chave.strftime('%m/%Y')
     return str(chave.year)
@@ -155,10 +175,14 @@ def consultar_serie(caminho_banco, *, inicio, fim, agrupamento='dia', concurso_i
         raise ValueError('A data inicial deve ser anterior ou igual à final.')
     if (b-a).days > 36525:
         raise ValueError('Intervalo de consulta excessivo.')
-    todos = _consolidar(caminho_banco, concurso_id=concurso_id, fim=b, origem=origem)
+    chaves_por_dia = {}
+    todos = _consolidar(caminho_banco, concurso_id=concurso_id, fim=b, origem=origem,
+                        chaves_por_dia=chaves_por_dia, inicio_chaves=a)
     primeiro = _data(todos[0][0]) if todos else None
     registros = [r for r in todos if a.isoformat() <= r[0] <= b.isoformat()]
     grupos = {}
+    chaves_grupos = {}
+    chaves_intervalo = set()
     for data_str, liquido, pausa, bruto, baterias, manual, revisoes in registros:
         chave = _chave(_data(data_str), agrupamento)
         dados = grupos.setdefault(chave, [0, 0, 0, 0, 0, 0, 0])
@@ -166,6 +190,11 @@ def consultar_serie(caminho_banco, *, inicio, fim, agrupamento='dia', concurso_i
         dados[1] += pausa
         dados[2] += bruto
         dados[3] += baterias
+        chaves = chaves_por_dia.get(data_str, ())
+        if len(chaves) != baterias:
+            raise ValueError('Contagem de baterias incompatível com os registros diários.')
+        chaves_grupos.setdefault(chave, set()).update(chaves)
+        chaves_intervalo.update(chaves)
         dados[4] += 1
         dados[5] += manual
         dados[6] += revisoes
@@ -174,10 +203,11 @@ def consultar_serie(caminho_banco, *, inicio, fim, agrupamento='dia', concurso_i
     while cursor <= b:
         valores = grupos.get(cursor, [0, 0, 0, 0, 0, 0, 0])
         resultado.append({
-            'inicio': cursor.isoformat(), 'rotulo': _rotulo(cursor, agrupamento, b),
+            'inicio': cursor.isoformat(), 'rotulo': _rotulo(cursor, agrupamento, b, a),
             'liquido': valores[0]+valores[5], 'pausa': valores[1], 'bruto': valores[2],
             'liquido_baterias': valores[0], 'liquido_manual': valores[5], 'revisoes_manuais': valores[6],
-            'baterias': valores[3], 'dias_registrados': valores[4],
+            'baterias': valores[3], 'baterias_unicas': len(chaves_grupos.get(cursor, ())),
+            'dias_registrados': valores[4],
             'tem_registro': bool(valores[4]),
         })
         cursor = _seguinte(cursor, agrupamento)
@@ -186,7 +216,9 @@ def consultar_serie(caminho_banco, *, inicio, fim, agrupamento='dia', concurso_i
             'linhas': resultado, 'total_segundos': sum(i['liquido'] for i in resultado),
             'total_pausas': sum(i['pausa'] for i in resultado),
             'dias_registrados': sum(1 for _ in registros),
+            # Compatibilidade: baterias_periodo mantém a soma de distintos diários.
             'baterias_periodo': sum(int(r[4] or 0) for r in registros),
+            'baterias_unicas_periodo': len(chaves_intervalo),
             'total_baterias': sum(i['liquido_baterias'] for i in resultado),
             'total_manual': sum(i['liquido_manual'] for i in resultado),
             'revisoes_manuais': sum(i['revisoes_manuais'] for i in resultado)}
